@@ -166,7 +166,7 @@ export class Game{
  const a=door.a
  let d2=Infinity
  for(let i=2;i<a.length;i+=2)d2=Math.min(d2,nearest(P.x,P.z,a[i-2],a[i-1],a[i],a[i+1]))
- if(d2<=55*55)this.arrival={...P,door}
+ if(d2<=(r.look?100:55)**2)this.arrival={...P,door}
  }
  }
  if(this.arrival?.door.school||this.arrival?.door.civic)r.look={x:point.x,z:point.z,h:8}
