@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 490 138">
+<g transform="translate(34 5) skewX(-13)" fill="#fff5de">
+<path d="M0 4l25 5v17L0 20zm-3 30 26 6v16l-26-6zm13 27 16 1-9 38H-4zM54 0h23l6 10h21v55H48L41 100H20l10-48V10h30zM50 27v21h34V27z" fill-rule="evenodd"/>
+<path d="M146 2h23v28h39v19h-39v31h48v19H105V80h41z"/>
+<g fill="#ff502e">
+<path d="M266 0h24l5 10h39v14H226V10h45zM247 26h21l-13 17v57h-19V64l-13 12V53zM279 26h20l-3 7h34V47l-20 27 28 11v17l-43-16-35 17V85l21-11-9-10-12 8V52zM287 48l-4 5 13 10 12-15z" fill-rule="evenodd"/>
+<path d="M366 4h23L364 32h-22zM367 32h22l-15 19v49h-20V70l-14 11V58zM394 6h58v17h-58zM388 36h69v17h-17v36l-10 11h-35l-6-18h29V53h-30z"/>
+</g></g>
+<path d="M0 125h44m387 0h40" stroke="#ff502e" stroke-width="3"/>
+<text x="60" y="132" font-family="Arial,sans-serif" font-size="19" font-weight="900" letter-spacing="6.4" fill="#fff5de" textLength="356" lengthAdjust="spacingAndGlyphs">SHANGHAI NIGHTSHIFT</text></svg>
