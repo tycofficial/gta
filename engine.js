@@ -2,7 +2,7 @@ import {T,Batch,basic,label,person,car} from './models.js?v=3'
 import {hall} from './halls.js?v=3'
 import {photoArrival} from './streets.js?v=3'
 import {World} from './city.js?v=3'
-import {City,clamp,dist,mix,hash} from './geo.js?v=3'
+import {City,clamp,dist,mix,hash,nearest} from './geo.js?v=3'
 const pi=Math.PI,{sin,cos}=Math
 const angleDiff=(a,b)=>Math.atan2(sin(a-b),cos(a-b))
 const paints=[0xb9d0ed,0xf53922,0x26c1b0,0xffac2e,0x4945a1,0xf5ebde]
@@ -126,7 +126,13 @@ export class Game{
  this.arrival=null;this.looking=0;this.sweep=false
  if(point.building){
  const door=c.at(point.x,point.z)?.b.find(o=>o.name===point.name&&point.x>=o.l-5&&point.x<=o.r+5&&point.z>=o.t-5&&point.z<=o.b+5)||c.building(point.x,point.z,1.5)
- if(door&&dist(P,point)<100)this.arrival={...P,door}
+ if(door){
+ // On long blocks the footprint centroid can be well over 100 m from the curb.
+ const a=door.a
+ let d2=Infinity
+ for(let i=2;i<a.length;i+=2)d2=Math.min(d2,nearest(P.x,P.z,a[i-2],a[i-1],a[i],a[i+1]))
+ if(d2<=55*55)this.arrival={...P,door}
+ }
  }
  if(r.look){
  const target=r.look

@@ -3,7 +3,7 @@ import {CitySound} from './sound.js?v=3'
 import {T} from './models.js?v=3'
 import {dist,places,clamp,hash} from './geo.js?v=3'
 import {Atlas,radar,meters} from './map.js?v=3'
-import {Game} from './engine.js?v=3'
+import {Game} from './engine.js?v=4'
 import {spawn,scenes,sayings,navigate} from './story.js?v=3'
 import {mobile,bindControls,touchPanel} from './touch.js?v=3'
 const $=id=>document.getElementById(id)
@@ -237,7 +237,7 @@ async function travel(point,ferry=false){
  else if(ferry)next()
  else{
  const d=dist(game.P,point),street=game.city.road(game.P.x,game.P.z,8,4)?.a.name
- speak(d>45?'已到'+(street||'附近道路')+'，距'+point.name+' '+meters(d):'已抵达  /  '+point.name,2.8)
+ speak(d>45&&!game.arrival?'已到'+(street||'附近道路')+'，距'+point.name+' '+meters(d):'已抵达  /  '+point.name,2.8)
  if(story&&index===2)setScene(1,false)
  }
  state('play')
