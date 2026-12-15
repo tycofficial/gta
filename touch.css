@@ -1,5 +1,9 @@
 html{--left:max(env(safe-area-inset-left),16px);--right:max(env(safe-area-inset-right),16px);--top:max(env(safe-area-inset-top),14px);--bottom:max(env(safe-area-inset-bottom),22px);overscroll-behavior:none}
 body,button,canvas{-webkit-touch-callout:none}
+#board{position:absolute;right:var(--right);bottom:calc(var(--bottom) + 55px);background:#05645fef;border:1px solid #69f2d6;border-radius:38px;color:white;padding:12px 15px;white-space:nowrap}
+.mobile #board{bottom:calc(var(--bottom) + 176px);font-size:14px;min-height:44px}
+@media(orientation:portrait){.mobile #board{bottom:calc(var(--bottom) + 203px)}}
+@media(orientation:landscape) and (max-height:360px){.mobile #board{bottom:calc(var(--bottom) + 115px);right:calc(var(--right) + 118px)}}
 #inspect{position:absolute;left:var(--left);top:var(--top);background:#16273cee;border:1px solid #fac288;color:#ffe5b5;padding:12px 14px;border-radius:12px}
 .mobile #inspect{top:auto;bottom:calc(var(--bottom) + var(--diameter,130px) + 6px)}
 #gallery{position:fixed;inset:0;background:#02070d;z-index:8;display:flex;align-items:center;justify-content:center}

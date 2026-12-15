@@ -1,8 +1,10 @@
-import {T,Batch,basic,label,person,car} from './models.js?v=3'
-import {hall} from './halls.js?v=3'
-import {photoArrival} from './streets.js?v=3'
-import {World} from './city.js?v=3'
-import {City,clamp,dist,mix,hash,nearest} from './geo.js?v=3'
+import {T,Batch,basic,label,person,car} from './models.js?v=5'
+import {hall} from './halls.js?v=5'
+import {photoArrival} from './streets.js?v=5'
+import {World} from './city.js?v=5'
+import {City,clamp,dist,mix,hash,nearest} from './geo.js?v=5'
+import {coachModel,nextBus,stopPosition} from './transit.js?v=5'
+import {contact,solid} from './contacts.js?v=5'
 const pi=Math.PI,{sin,cos}=Math
 const angleDiff=(a,b)=>Math.atan2(sin(a-b),cos(a-b))
 const paints=[0xb9d0ed,0xf53922,0x26c1b0,0xffac2e,0x4945a1,0xf5ebde]
@@ -85,7 +87,9 @@ export class Game{
  this.camera=new T.PerspectiveCamera(63,1,.21,3700)
  this.city=new City();this.world=new World(this.city);this.scene=this.world.scene
  this.car=car(undefined,true);this.player=person(0,true)
- this.scene.add(this.car,this.player)
+ this.world.game=this
+ this.bus=coachModel();this.bus.visible=false;this.coach=false
+ this.scene.add(this.car,this.player,this.bus)
  this.P={x:-380,z:249,angle:-3.02};this.park={...this.P};this.vel=0;this.time=0;this.camMode=0;this.orbit=0;this.pitch=0;this.camY=0;this.walk=0;this.drive=true;this.jump=0;this.vy=0;this.indoor=null
  this.paint=0;this.quality=0;this.scale=1;this.keys=new Set();this.collision=0
  const ring=new T.Mesh(new T.RingGeometry(4.3,4.82,50),new T.MeshBasicMaterial({side:T.DoubleSide,color:0xffba32}))
@@ -95,26 +99,52 @@ export class Game{
  this.goal=new T.Group();this.goal.add(ring,beacon);this.scene.add(this.goal)
  this.size()
  }
+ switchVehicle(){
+ if(this.indoor||Math.abs(this.vel)>1)return false
+ if(!this.coach){
+ const w=this.waiting
+ if(!w||dist(this.P,w)>34)return false
+ Object.assign(this.P,{x:w.x,z:w.z,angle:w.angle})
+ this.coach=true;this.waiting=null;this.car.visible=false;this.bus.visible=true
+ }else{
+ Object.assign(this.P,this.park);this.car.visible=true;this.bus.visible=false;this.coach=false
+ }
+ this.park={...this.P};this.drive=true;this.vel=this.orbit=this.pitch=this.jump=this.vy=0
+ this.camMode=0;this.camY=this.P.angle;this.sweep=false;this.looking=0
+ return true
+ }
  repaint(){
  this.paint=(this.paint+1)%paints.length
  this.car.removeFromParent()
  this.car.traverse(m=>{m.geometry?.dispose();if(m.material?.transparent)m.material.dispose()})
- this.car=car(paints[this.paint],true);this.scene.add(this.car)
+ this.car=car(paints[this.paint],true);this.car.visible=!this.coach;this.scene.add(this.car)
  return ['冰川银','海棠红','松石绿','琥珀黄','鸢尾紫','珍珠白'][this.paint]
  }
  size(){
  const w=innerWidth,h=innerHeight;this.camera.aspect=w/h
- this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.65,Math.sqrt([2220000,850000,2070000,4200000][this.quality]/w/h))*this.scale)
+ const handheld=navigator.maxTouchPoints>0||w<=900
+ const pixelLimit=(handheld?[1150000,560000,1120000,2300000]:[2220000,850000,2070000,4200000])[this.quality]
+ this.renderer.setPixelRatio(Math.min(devicePixelRatio,this.quality===3?2:1.65,Math.sqrt(pixelLimit/w/h))*this.scale)
  this.renderer.setSize(w,h,false);this.camera.updateProjectionMatrix()
  this.world.detail=[1,0,1,2][this.quality]
  }
  async go(point,exact=false){
  // Keep the old district playable if a download fails. Retire it only after a valid landing.
- const c=(this.city.parts.size>10&&dist(this.P,point)>2600)?new City():this.city
+ const c=(this.city.parts.size>6&&dist(this.P,point)>2600)?new City():this.city
  await c.around(point.x,point.z,1100)
  const near=(point.road&&c.road(point.x,point.z,45,4,point.name))||c.road(point.x,point.z,35,4)
  let r=photoArrival(c,point)||near||c.road(point.x,point.z,950,7)||c.road(point.x,point.z,950,4)
  if(!r)return false
+ if(point.bus){
+ const lane=stopPosition(c,point)?.lane
+ if(lane){
+ const u=Math.sin(lane.angle),v=Math.cos(lane.angle)
+ for(let gap of [12,10,15]){
+ const x=lane.x-gap*u,z=lane.z-gap*v
+ if(!solid(c,x,z,lane.angle,1)){r={x,z,angle:lane.angle};break}
+ }
+ }
+ }
  if(this.city!==c){
  this.city=this.world.city=c;this.world.last=''
  for(const n of [...this.world.people,...this.world.traffic])n.r=null
@@ -123,8 +153,13 @@ export class Game{
  const P=this.P
  P.x=exact?point.x:r.x;P.z=exact?point.z:r.z;P.angle=point.angle??r.angle
  this.park={...P};this.drive=true;this.vel=this.orbit=this.pitch=this.jump=this.vy=0;this.camY=P.angle
- this.arrival=null;this.looking=0;this.sweep=false
- if(point.building){
+ this.arrival=null;this.looking=0;this.sweep=false;this.waiting=null;this.coach=false;this.bus.visible=false;this.car.visible=true
+ for(let u of this.world.actors){u.r=null;u.m.visible=false;u.pause=0}
+ if(point.kind===1||point.kind===2){
+ const door=c.features(point.x,point.z,40).find(q=>q.name===point.name)
+ if(door)this.arrival={...P,door}
+ }
+ if(point.building&&!this.arrival){
  const door=c.at(point.x,point.z)?.b.find(o=>o.name===point.name&&point.x>=o.l-5&&point.x<=o.r+5&&point.z>=o.t-5&&point.z<=o.b+5)||c.building(point.x,point.z,1.5)
  if(door){
  // On long blocks the footprint centroid can be well over 100 m from the curb.
@@ -134,6 +169,7 @@ export class Game{
  if(d2<=55*55)this.arrival={...P,door}
  }
  }
+ if(this.arrival?.door.school||this.arrival?.door.civic)r.look={x:point.x,z:point.z,h:8}
  if(r.look){
  const target=r.look
  this.orbit=angleDiff(Math.atan2(target.x-P.x,target.z-P.z),P.angle)
@@ -157,10 +193,13 @@ export class Game{
  if(this.drive){
  if(Math.abs(this.vel)>5)return '请先减速停车'
  this.park={...this.P};this.vel=0;this.drive=false
- for(let a of [1,-1]){
- const x=this.P.x+cos(this.P.angle)*1.8*a,z=this.P.z-sin(this.P.angle)*1.8*a
- if(!this.city.blocked(x,z,.3)){this.P.x=x;this.P.z=z;break}
+ const d=this.coach?2.16:1.8,long=this.coach?5.9:3.1
+ let clear=false
+ for(let [side,along] of [[-d,0],[d,0],[-d,1.15],[d,1.15],[-d,-1.15],[d,-1.15],[0,-long],[0,long]]){
+ const x=this.P.x+cos(this.P.angle)*side+sin(this.P.angle)*along,z=this.P.z-sin(this.P.angle)*side+cos(this.P.angle)*along
+ if(!this.city.blocked(x,z,.3)&&!contact(this.world,x,z,this.P.angle,0)){this.P.x=x;this.P.z=z;clear=true;break}
  }
+ if(!clear){this.drive=true;return '两侧被挡住了，请往前移一点再下车。'}
  const visit=this.arrival
  this.camY=visit&&dist(visit,this.P)<7?Math.atan2(visit.door.x-this.P.x,visit.door.z-this.P.z):this.P.angle
  this.orbit=this.pitch=0
@@ -190,6 +229,7 @@ export class Game{
  if(r.photos){r.tilt=clamp(r.tilt-dy*.005,-.33,1.41);r.yaw=clamp(r.yaw-dx*.005,-1.22,1.22)}
  return
  }
+ if(this.coach&&this.drive&&this.camMode===2)return
  if(this.drive)this.orbit-=dx*.005
  else this.camY-=dx*.005
  this.pitch=clamp(this.pitch+dy*.005,-1.12,.8);this.looking=1.8;this.sweep=false
@@ -219,13 +259,14 @@ export class Game{
  this.player.userData.walk(this.walk,vert||side?.52:0)
  return
  }
+ const initial=P.angle
  let dx=0,dz=0
  if(this.drive){
  const sign=Math.sign(this.vel)
  if(brake)this.vel=sign*Math.max(0,Math.abs(this.vel)-dt*22)
  else if(vert)this.vel+=dt*vert*(sign&&sign!==vert?18:boost?13:8.5)
  else this.vel=sign*Math.max(0,Math.abs(this.vel)-dt*3.1)
- this.vel=clamp(this.vel,-11,boost?52:40)
+ this.vel=this.coach?clamp(this.vel,-6,22):clamp(this.vel,-11,boost?52:40)
  if(this.stopAt&&vert>0&&!side&&this.vel>0){
  const d=dist(P,this.stopAt)
  if(d<55&&Math.abs(angleDiff(Math.atan2(this.stopAt.x-P.x,this.stopAt.z-P.z),P.angle))<1.36)
@@ -234,7 +275,7 @@ export class Game{
  const speed=Math.abs(this.vel)
  if(side)this.lastSteer=.45
  else this.lastSteer=Math.max(0,(this.lastSteer||0)-dt)
- if(this.assist&&!side&&!this.lastSteer&&this.vel>2&&Math.abs(P.x+420)<86&&P.z>-655&&P.z<285&&Math.abs(cos(P.angle))>.79){
+ if(!this.coach&&this.assist&&!side&&!this.lastSteer&&this.vel>2&&Math.abs(P.x+420)<86&&P.z>-655&&P.z<285&&Math.abs(cos(P.angle))>.79){
  const north=cos(P.angle)<0
  const aim=P.z+(north?-1:1)*(9+speed*.43)
  const lane=[[-642,-392],[-537,-420],[-509,-426],[-458,-424],[-295,-396],[-204,-408],[-120,-420],[-60,-417],[27,-407],[128,-396],[199,-389],[254,-379],[332,-343]]
@@ -245,14 +286,15 @@ export class Game{
  P.angle+=clamp(correction*6,-1.08,1.08)*dt
  }
  if(side&&speed<.5&&!vert)P.angle-=side*dt*1.25
- else P.angle-=side*dt*clamp(this.vel/4,-1,1)*(brake?2.35:1.51-.015*speed)
+ else P.angle-=side*dt*(this.coach?.64:1)*clamp(this.vel/4,-1,1)*(brake?2.35:1.51-.015*speed)
  this.camY+=angleDiff(P.angle,this.camY)*(1-Math.exp(-dt*7.5))
  if(this.looking<=0||this.sweep&&vert)this.orbit*=Math.exp(-dt*(this.sweep&&!vert?1.8:4))
  if(vert&&this.pitch<0){this.pitch*=Math.exp(-dt*5);if(this.sweep)this.looking=0}
  if(Math.abs(this.orbit)<.01)this.sweep=false
  dx=sin(P.angle)*this.vel*dt;dz=cos(P.angle)*this.vel*dt
- for(let wheel of this.car.userData.wheels)wheel.rotateY(dt*this.vel*2.8)
- for(let l of this.car.userData.lights)l.material.opacity=brake||vert<0?1:.48
+ const auto=this.coach?this.bus:this.car
+ for(let wheel of auto.userData.wheels)wheel.rotateY(dt*this.vel*2.8)
+ for(let l of auto.userData.lights)l.material.opacity=brake||vert<0?1:.48
  }else{
  let speed=(boost?7.5:4.5)*power
  if(vert||side){
@@ -264,19 +306,25 @@ export class Game{
  this.vy-=dt*12;this.jump=Math.max(0,this.jump+this.vy*dt)
  this.player.userData.walk(this.walk,this.jump>0?.8:vert||side?boost?.95:.59:0)
  }
- const r=this.drive?1.12:.3,city=this.city
- if(dx||dz){
+ const type=this.drive?(this.coach?2:1):0
+ if(dx||dz||this.drive&&initial!==P.angle){
  const x=P.x+dx,z=P.z+dz
- if(!city.blocked(x,z,r)){P.x=x;P.z=z}
+ const hit=contact(this.world,x,z,P.angle,type)
+ const wall=solid(this.city,x,z,P.angle,type)
+ if(!hit&&!wall){P.x=x;P.z=z}
  else{
- if(!city.blocked(x,P.z,r))P.x=x
- else if(!city.blocked(P.x,z,r))P.z=z
- if(this.drive){this.hit();this.vel*=-.13}
+ if(hit?.m){
+ hit.pause=this.time+.36
+ if(hit.body===0){hit.dir*=-1;hit.m.userData.walk(0,0)}
  }
+ if(this.drive){
+ P.angle=initial;this.hit();this.vel*=hit?.body===0?0:-.1
+ if(hit&&this.onContact&&this.time>(this.nextContact||0)){this.nextContact=this.time+2;this.onContact(hit.body===0)}
+ }else{
+ const free=(x,z)=>!solid(this.city,x,z,P.angle,0)&&!contact(this.world,x,z,P.angle,0)
+ if(free(x,P.z))P.x=x
+ else if(free(P.x,z))P.z=z
  }
- if(this.drive&&this.collision<=0){
- for(let a of this.world.traffic)if(a.m.visible&&dist(a.m.position,P)<2.35){
- this.hit();this.vel*=-.27;this.collision=.9;break
  }
  }
  }
@@ -298,20 +346,28 @@ export class Game{
  }
  }else{
  this.world.update(P.x,P.z)
- this.world.simulate(P,dt,this.time);if(!this.drive)this.world.lightsAt(this.park)
+ nextBus(this);this.world.simulate(P,dt,this.time);if(!this.drive)this.world.lightsAt(this.park)
  const park=this.drive?P:this.park
- this.car.position.set(park.x,.111,park.z);this.car.rotation.y=park.angle
+ const active=this.coach?this.bus:this.car
+ active.position.set(park.x,.111,park.z);active.rotation.y=park.angle
  this.player.position.set(P.x,.1+this.jump,P.z);this.player.rotation.y=P.angle
  const a=this.camY+this.orbit,v=Math.abs(this.vel)
  let back=this.drive?[7.95,13.6,.05][this.camMode]:[4.6,8.2,2.6][this.camMode],height=this.drive?[3.32,8.2,1.52][this.camMode]:[2.48,5.25,1.9][this.camMode]
+ const cockpit=this.coach&&this.drive&&this.camMode===2
+ const {cab,shell,faces,wheel}=this.bus.userData
+ cab.visible=cockpit;shell.visible=!cockpit
+ for(const f of faces)f.visible=!cockpit
+ if(cockpit)wheel.rotation.z=(this.steerInput||0)*-.95
+ if(this.coach&&this.drive){back=[13.8,20,-3.93][this.camMode];height=[5.45,10.8,2.226][this.camMode]}
  const dirX=sin(a),dirZ=cos(a)
  for(let d=.75;d<back;d+=.45)if(this.city.building(P.x-dirX*d,P.z-dirZ*d,.15)){back=Math.max(.6,d-.45);break}
  let shake=Math.min(.05,Math.max(0,this.collision)*.108)
  c.position.set(P.x-dirX*back,height+Math.max(-.17,this.pitch)*back+shake*Math.sin(this.time*83)+this.jump*.53,P.z-dirZ*back)
- const ahead=this.drive?5.8:2.4
+ const ahead=cockpit?20:this.coach&&this.drive?12:this.drive?5.8:2.4
  const up=(back+ahead)*Math.max(0,-this.pitch-.08)
  c.lookAt(P.x+dirX*ahead,(this.drive?1.19:1.29+this.jump*.5)+up,P.z+dirZ*ahead)
- fov=(this.drive?62+v*.33:61)+(innerWidth<innerHeight?11:0)
+ if(cockpit){c.position.x+=.32*dirZ;c.position.z-=.32*dirX}
+ fov=(cockpit?76:this.drive?62+v*.33:61)+(innerWidth<innerHeight?11:0)
  this.world.sky.position.copy(c.position);this.world.terrain.position.set(Math.round(P.x/8)*8,-.04,Math.round(P.z/8)*8)
  }
  if(Math.abs(c.fov-fov)>.05){c.fov=fov;c.updateProjectionMatrix()}

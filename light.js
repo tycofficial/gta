@@ -1,4 +1,4 @@
-import * as T from './three.js?v=3'
+import * as T from './three.js?v=5'
 export const night={value:0},head={value:new T.Vector3()},forward={value:new T.Vector3()}
 export const mirror={value:null},reflectionMatrix={value:new T.Matrix4()},reflectance={value:1}
 const pos=`varying vec3 wp;
@@ -15,6 +15,7 @@ export function glazing(sh){
  sh.fragmentShader='varying vec3 pane;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
  vec2 id=floor(pane.xy), p=abs(fract(pane.xy)-.5);
  float variation=fract(sin(dot(id,vec2(31.83,17.11)))*2937.1);
+ float distanceFade=1.-smoothstep(45.,165.,distance(cameraPosition,wp));
  float metal=step(.5,pane.z)*(1.-step(1.5,pane.z));
  float heritage=step(1.5,pane.z);
  vec2 size=mix(vec2(.365,.331),vec2(.48,.461),metal)-vec2(.08,.007)*heritage;
@@ -33,13 +34,18 @@ export function glazing(sh){
  float ledge=smoothstep(.925,.98,fract(pane.y));
  vec3 stone=diffuseColor.rgb*(.56+.36*shade+.23*ledge);
  vec3 glass=tinted*(1.-frame*.68)*(.27+inset*.73);
- diffuseColor.rgb=mix(stone,glass,windowArea);
+ // Reduce shimmering in distant windows, shade the base next to the pavement.
+ float detail=1.-smoothstep(.2,.68,max(fwidth(pane.x),fwidth(pane.y)));
+ vec3 wallMix=mix(stone,glass,windowArea);
+ diffuseColor.rgb=mix(mix(stone,glass,.46),wallMix,detail)*(.72+.28*smoothstep(0.,5.,wp.y));
+ diffuseColor.rgb*=1.-.09*distanceFade*step(.94,fract(pane.y*9.))*(1.-windowArea);
+
  float lit=step(.79-.18*night,variation)*(1.-step(.97,variation));
  float blinds=mix(.68,1.,smoothstep(.39,.46,fract(pane.y*15.)));
  vec3 inside=mix(vec3(.96,.46,.146),vec3(.58,.78,1.),step(.91,variation));
  vec3 env=mix(vec3(.088,.15,.24),vec3(.82,.31,.135),sun+.12*horizon);
- totalEmissiveRadiance+=windowArea*inset*(1.-frame*.86)*
- (inside*lit*blinds*(.37+night*.81)+env*(.13+fres*.48+metal*.28)*(1.-night*.78));
+ totalEmissiveRadiance+=mix(.17,windowArea*inset,detail)*(1.-frame*.86)*
+ (inside*mix(.27,lit*blinds,detail)*(.37+night*.81)+env*(.13+fres*.48+metal*.28)*(1.-night*.78));
  `)
 }
 export function wetRoad(sh){

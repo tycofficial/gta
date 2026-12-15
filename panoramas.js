@@ -1,4 +1,4 @@
-import * as T from './three.js?v=3'
+import * as T from './three.js?v=5'
 export const panoramas=[
  {name:'外滩夜景',x:-381,z:-188,pano:'bund',author:'Greg Zaal',yaw:.71},
  {name:'徐汇滨江',x:-2078,z:8657,pano:'riverside',author:'Alex Radosnov',yaw:.25}

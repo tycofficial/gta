@@ -1,12 +1,19 @@
-import {viewer} from './panoramas.js?v=3'
-import {CitySound} from './sound.js?v=3'
-import {T} from './models.js?v=3'
-import {dist,places,clamp,hash} from './geo.js?v=3'
-import {Atlas,radar,meters} from './map.js?v=3'
-import {Game} from './engine.js?v=4'
-import {spawn,scenes,sayings,navigate} from './story.js?v=3'
-import {mobile,bindControls,touchPanel} from './touch.js?v=3'
+import {viewer} from './panoramas.js?v=5'
+import {CitySound} from './sound.js?v=5'
+import {T} from './models.js?v=5'
+import {dist,places,clamp,hash} from './geo.js?v=5'
+import {Atlas,radar,meters} from './map.js?v=5'
+import {Game} from './engine.js?v=5'
+import {spawn,scenes,sayings,navigate} from './story.js?v=5'
+import {mobile,bindControls,touchPanel} from './touch.js?v=5'
+import {localStops} from './transit.js?v=5'
 const $=id=>document.getElementById(id)
+const area=new URLSearchParams(location.search).get('area')
+const startPlace=area==='penglai'?localStops[0]:area==='bus'?localStops[1]:null
+if(startPlace){
+ $('free').lastChild.textContent=startPlace.bus?'前往公交站':'探索蓬莱路'
+ document.querySelector('#home footer').lastChild.textContent=' 黄浦 · 河南南路 蓬莱路'
+}
 const audio=new CitySound()
 let muted=false,game,map,mode='home',story=false,index=0,credits=0,goal=null,race=0,timer=0,near=null,ending='',save=null,job=0,jobTimer=0
 let msgTimer=0,last=0,hudTime=0,routeTime=0,frames=0,sample=0
@@ -57,6 +64,8 @@ function closeRoom(){release();game.leave();audio.play('door');if(story&&index==
 function entrance(g){
  const visit=g.arrival
  if(visit&&dist(g.P,visit)<7)return visit.door
+ const gate=g.world.sites.find(q=>(q.school||q.civic)&&dist(q.gate||q,g.P)<18)
+ if(gate)return gate
  let o=g.city.building(g.P.x,g.P.z,17)
  if(!o&&story&&index===1&&dist(g.P,goal)<40)o=g.city.building(goal.x,goal.z,48)
  return o
@@ -68,7 +77,8 @@ function interact(){
  r.chatted=true
  if(story&&index===2){next();speak(r.o.owner+'  /  你爸录的是最后一班夜渡。去外白渡桥，补一段桥上的风声。',9)}
  else{
- speak(r.o.owner+'  /  '+sayings[r.o.idx]+(r.gift?'':'    + ¥50'),6)
+ const line=r.o.school?'这里是校园开放日。欢迎来听街坊们录下的老城厢声音。':r.o.civic?'这里是便民服务大厅。沿河南南路往北走就是蓬莱路。':sayings[r.o.idx]
+ speak(r.o.owner+'  /  '+line+(r.gift?'':'    + ¥50'),6)
  if(!r.gift){credits+=50;r.gift=true;audio.play('cash');store()}
  }
  }else closeRoom()
@@ -82,7 +92,7 @@ function interact(){
  const o=entrance(g)
  if(o){
  release();g.enter(o);audio.play('door');if(story&&index===1&&dist(g.P,goal)<100)setScene(2)
- else speak(o.name+'  /  店主 · '+o.owner,3)
+ else speak(o.name+'  /  '+(o.school?'开放日 · ':o.civic?'服务台 · ':'店主 · ')+o.owner,3)
  return
  }
  const npc=g.world.people.find(a=>a.m.visible&&dist(a.m.position,g.P)<5)
@@ -149,7 +159,7 @@ function hud(){
  const g=game,p=g.P,r=g.indoor
  const sp=Math.round(Math.abs(g.vel)*3.6)
  const a=g.city.road(p.x,p.z,40,5)
- let addr=a?.a.name||places.reduce((a,b)=>dist(p,a)<dist(p,b)?a:b).name
+ let addr=a?.a.name||g.city.road(p.x,p.z,24,7)?.a.name||places.reduce((a,b)=>dist(p,a)<dist(p,b)?a:b).name
  const d=goal?dist(p,goal):Infinity
  near=g.drive?null:entrance(g)
  text('place',r?r.o.name:addr)
@@ -159,7 +169,10 @@ function hud(){
  let sub=goal?meters(d)+'  ·  '+(goal.name||'目的地'):ending?'继续在上海自由探索':'在地图上选择街区，或接一单夜班急送'
  if(goal?.kind==='race')sub='剩余 '+Math.ceil(timer)+' 秒  ·  '+race+' / 2   ·  '+meters(d)
  if(job)sub='剩余 '+Math.ceil(jobTimer)+' 秒  ·  '+meters(d)
- if(r){target=r.o.name+'  /  一楼';sub=r.chatted?'交谈结束，可以离开':'店主 · '+r.o.owner+'  /  走近柜台交谈'}
+ if(r){target=r.o.name+(r.o.school?'  /  教室':r.o.civic?'  /  服务大厅':'  /  一楼');sub=r.chatted?'交谈结束，可以离开':r.o.school?'校园开放日 · 走到讲台前和老师交谈':(r.o.civic?'办事员 · ':'店主 · ')+r.o.owner+'  /  走近柜台交谈'}
+ const canBus=!r&&Math.abs(g.vel)<1&&(g.coach||g.waiting&&dist(g.waiting,p)<34)
+ show('board',!!canBus)
+ if(canBus)text('board',g.coach?'换回跑车':'驾驶公交')
  text('target',target);text('remaining',sub)
  show('inspect',!!r?.photos)
  show('speed',g.drive)
@@ -176,6 +189,7 @@ function hud(){
  else if(sp<14)hint='WASD  驾驶    /    F  下车    /    M  地图'+(!story&&!job?'    /    J  接单':'')
  else hint='空格  手刹    /    C  视角    /    Esc  暂停'
  if(mobile())hint=touchPanel(g,goal,near,!story&&!job)
+ if(g.coach&&g.drive&&!hint)hint='公交驾驶  ·  '+(g.bus.userData.line||'上海公交')
  text('hint',hint);radar(g,goal)
 }
 function resize(){game?.size();if(mode==='map')map.paint()}
@@ -213,17 +227,18 @@ async function start(isStory){
  $('pano').onclick=()=>panorama(map.target)
  $('returnMap').addEventListener('click',()=>map.paint())
  game.onhit=()=>audio.play('crash')
+ game.onContact=person=>speak(person?'已停车，请让行':'发生碰撞，减速后绕行',1.4)
  game.onExit=()=>{release();game.toggle();audio.play('door');hudTime=0}
  }
  story=isStory;job=0;ending='';index=0
  credits=isStory&&save?save.credits:0
  const color=story&&save?save.paint||0:0
  for(let i=0;i<6&&game.paint!==color;i++)game.repaint()
- let point=story&&save?save:spawn
+ let point=story&&save?save:!story&&startPlace?startPlace:spawn
  if(!await game.go(point,point===spawn))await game.go(spawn,true)
  if(point===spawn){game.orbit=-1.04;game.looking=.65;game.sweep=true}
  if(story){await game.city.load(0,0);setScene(save?.index??0)}
- else{updateGoal(null);speak('自由探索  /  打开地图选点旅行，或下车进入街边建筑。',4)}
+ else{updateGoal(null);speak(startPlace?(startPlace.bus?'河南南路蓬莱路站  /  点「驾驶公交」，再按住油门。':'蓬莱路 225 号  /  点「下车」，再点「进校」。'):'自由探索  /  打开地图选点旅行，或下车进入街边建筑。',4)}
  state('play')
  }catch(e){error(e)}
 }
@@ -288,6 +303,11 @@ function showPhoto(i){
  text('caption',caption);show('nextPhoto',r.photos.length>1)
  state('gallery')
 }
+$('board').onclick=()=>{
+ if(mode!=='play'||!game.switchVehicle())return
+ release();hudTime=0
+ speak(game.coach?(game.bus.userData.line||'上海公交')+'  /  已坐到驾驶位，点相机切换视角':'已换回跑车',2.6)
+ }
 $('inspect').onclick=()=>showPhoto(0)
 $('nextPhoto').onclick=()=>showPhoto(photoIndex+1)
 $('closePhoto').onclick=()=>state('play')

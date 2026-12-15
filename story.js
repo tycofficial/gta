@@ -1,4 +1,4 @@
-import {dist,key} from './geo.js?v=3'
+import {dist,key} from './geo.js?v=5'
 export const spawn={x:-380,z:249,angle:-3.007}
 export const scenes=[
  ['末班电台','沿中山东一路向北行驶',-407,27,'阿禾，我在整理你爸留下的录音。外滩报时钟响之前，来取最后一卷磁带。','drive'],

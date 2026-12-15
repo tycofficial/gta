@@ -20,10 +20,20 @@ export const places=[
 export const cell=256,key=(i,j)=>i+'_'+j,ID=(x,z)=>key(Math.floor(x/cell),Math.floor(z/cell))
 const pack=x=>Math.floor((x+2048)/4096)
 export async function decode(name){
- let r=await fetch('city/'+name+'.bin')
+ let r=await fetch('city/'+name+'.bin?v=5')
  if(!r.ok)throw Error('地图分区 '+name+' 下载失败')
  const body=r.body.pipeThrough(new DecompressionStream('gzip'))
- return new Response(body).json()
+ const data=await new Response(body).json()
+ if(data.f){
+ for(let v of data.f){
+ let a=[v[1],v[2]]
+ for(let i=3;i<v.length;i++)a.push(a[i-3]+v[i])
+ a.push(a[0],a[1])
+ data.b.push(['',a,v[0],v[0]>=18?1:2,1])
+ }
+ delete data.f
+ }
+ return data
 }
 let index
 export function getAtlas(){
@@ -34,19 +44,19 @@ export class City{
  constructor(){this.grid=new Map();this.parts=new Map();this.loaded=new Set();this.version=0}
  slot(i,j){
  let id=key(i,j),s=this.grid.get(id)
- if(!s){s={id,i,j,x:i*cell,z:j*cell,r:[],b:[],w:[],g:[],structures:[],streets:[]};this.grid.set(id,s)}
+ if(!s){s={id,i,j,x:i*cell,z:j*cell,r:[],b:[],w:[],g:[],structures:[],streets:[],features:[]};this.grid.set(id,s)}
  return s
  }
  add(x,z,u,v,k,item,pad=0){
  for(let i=Math.floor((x-pad)/cell);i<=Math.floor((u+pad)/cell);i++)
  for(let j=Math.floor((z-pad)/cell);j<=Math.floor((v+pad)/cell);j++)this.slot(i,j)[k].push(item)
  }
- area(rings,type,name,realHeight=0,category=0){
+ area(rings,type,name,realHeight=0,category=0,remote=0){
  const a=rings[0]
  let l=Infinity,t=l,r=-l,b=r
  for(let i=0;i<a.length;i+=2){l=Math.min(l,a[i]);r=Math.max(r,a[i]);t=Math.min(t,a[i+1]);b=Math.max(b,a[i+1])}
  const x=(l+r)/2,z=(t+b)/2,rand=hash(x,z),idx=Math.floor(rand*12)
- const item={x,z,l,t,r,b,a,rings,rand,idx,name:name||names[idx],owner:owners[Math.floor(hash(z,x)*12)]}
+ const item={x,z,l,t,r,b,a,rings,rand,idx,remote,named:!!name,name:name||names[idx],owner:owners[Math.floor(hash(z,x)*12)]}
  if(type==='b'){
  item.h=Math.min(170,6+Math.floor((Math.min(r-l,b-t)*.7+7)*(.2+hash(x+6,z)**3*5)/3)*3)
  if(x< -400&&x> -600&&Math.abs(z)<650)item.h=Math.min(52,24+Math.round(rand*6)*4)
@@ -57,13 +67,15 @@ export class City{
  if(category===1)item.h=12+Math.round(rand*11)*3
  if(category===5||category===4)item.h=Math.min(item.h,category===5?14:32)
  if(realHeight>=2)item.h=realHeight
+ if(!name&&remote)item.name=category===1?'居民楼':'街坊住宅'
+ if(name==='黄浦区市场监督管理局')item.civic=true
  if(/上海中心大厦|东方明珠电视塔|上海环球金融中心|金茂大厦/.test(name))item.landmark=true
  }
  this.add(l,t,r,b,type,item,type==='b'?20:0)
  this.slot(Math.floor(x/cell),Math.floor(z/cell)).structures.push([type,item])
  }
  unpack(data,seen){
- for(const [w,name,a,bridge] of data.r){
+ for(const [w,name,a,bridge,one] of data.r){
  if(bridge===2&&name.includes("外滩隧道"))continue
  let uid='r'+a[0]+':'+a[1]+':'+a.at(-2)+':'+a.at(-1)+':'+a.length+':'+a[2]
  if(this.loaded.has(uid))continue
@@ -72,7 +84,7 @@ export class City{
  const x=a[n]*.5,z=a[n+1]*.5,dx=a[n+2]*.5-x,dz=a[n+3]*.5-z,len=Math.hypot(dx,dz),m=Math.ceil(len/100)
  for(let f=0;f<m;f++){
  let x1=x+dx*f/m,z1=z+dz*f/m,x2=x+dx*(f+1)/m,z2=z+dz*(f+1)/m
- const road={x:x1,z:z1,u:x2,v:z2,w,name,bridge,len:len/m,dx:dx/len,dz:dz/len,angle:Math.atan2(dx,dz)}
+ const road={x:x1,z:z1,u:x2,v:z2,w,name,bridge,one,len:len/m,dx:dx/len,dz:dz/len,angle:Math.atan2(dx,dz)}
  this.add(Math.min(x1,x2),Math.min(z1,z2),Math.max(x1,x2),Math.max(z1,z2),'r',road,40)
  this.slot(Math.floor((x1+x2)/cell/2),Math.floor((z1+z2)/cell/2)).streets.push(road)
  }
@@ -84,7 +96,14 @@ export class City{
  if(this.loaded.has(id))continue
  this.loaded.add(id)
  for(let ar of rings)for(let n=0;n<ar.length;n++)ar[n]*=.5
- this.area(rings,kind,kind==='b'?data0[0]:'',data0[2],data0[3])
+ this.area(rings,kind,kind==='b'?data0[0]:'',data0[2],data0[3],data0[4])
+ }
+ for(const [name,x,z,kind,ring] of data.p||[]){
+ const feature={name,x,z,kind,ring,school:kind===1,civic:kind===2,idx:3,category:4,owner:kind===1?'陈老师':'小周'}
+ this.slot(Math.floor(x/cell),Math.floor(z/cell)).features.push(feature)
+ }
+ for(const [name,x,z,lines] of data.s||[]){
+ this.slot(Math.floor(x/cell),Math.floor(z/cell)).features.push({name,x,z,lines,bus:true})
  }
  this.version++
  }
@@ -103,6 +122,13 @@ export class City{
  return Promise.all(jobs)
  }
  at(x,z){return this.grid.get(ID(x,z))}
+ features(x,z,r){
+ const a=[]
+ for(let i=Math.floor((x-r)/cell);i<=Math.floor((x+r)/cell);i++)
+ for(let j=Math.floor((z-r)/cell);j<=Math.floor((z+r)/cell);j++)
+ for(let q of this.grid.get(key(i,j))?.features||[])if(Math.hypot(x-q.x,z-q.z)<r)a.push(q)
+ return a.sort((u,v)=>Math.hypot(u.x-x,u.z-z)-Math.hypot(v.x-x,v.z-z))
+ }
  road(x,z,range=40,min=5,name=null){
  let best=range*range,result
  const visit=s=>{if(!s)return

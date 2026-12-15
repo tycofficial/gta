@@ -1,4 +1,4 @@
-import {decode,getAtlas,places,dist,clamp,contains,nearest} from './geo.js?v=3'
+import {decode,getAtlas,places,dist,clamp,contains,nearest} from './geo.js?v=5'
 const $=id=>document.getElementById(id)
 const indexed=new Map(),files=new Map()
 let gazette,requestTime=0
@@ -16,6 +16,12 @@ function vectors(data){
  for(let i=0;i<a.length;i+=2){l=Math.min(l,a[i]/2);r=Math.max(r,a[i]/2);t=Math.min(t,a[i+1]/2);b=Math.max(b,a[i+1]/2)}
  result.push({l,r,t,b,path,a,type,name:line?item[1]:building?item[0]:'',w:line?item[0]:0,tunnel:line&&item[3]===2})
  }
+ for(const [name,x,z,kind,a] of data.p||[]){
+ const path=new Path2D()
+ if(a){path.moveTo(a[0]/2,a[1]/2);for(let i=2;i<a.length;i+=2)path.lineTo(a[i]/2,a[i+1]/2);path.closePath()}
+ result.push({type:'p',name,kind,x,z,l:x,r:x,t:z,b:z,path})
+ }
+ for(const [name,x,z,lines] of data.s||[])result.push({type:'s',name,x,z,lines,l:x,r:x,t:z,b:z})
  return result
 }
 const tile=x=>Math.floor((x+2048)/4096)
@@ -36,7 +42,7 @@ export function requestDetails(m){
  files.set(id,1)
  jobs.push(decode(id).then(a=>{
  indexed.set(id,vectors(a))
- while(indexed.size>16)indexed.delete(indexed.keys().next().value)
+ while(indexed.size>(navigator.maxTouchPoints?10:16))indexed.delete(indexed.keys().next().value)
  }).catch(()=>{}).finally(()=>files.delete(id)))
  }
  if(jobs.length){await Promise.all(jobs);if(!$('map').hidden)m.paint(true)}
@@ -55,7 +61,7 @@ export function drawDistricts(m,g,x,y,z,w,h){
  seen.add(id);m.shapes.push(s)
  if(s.type==='r')roads.push(s)
  else if(s.type==='b')buildings.push(s)
- else groups[s.type].push(s)
+ else if(groups[s.type])groups[s.type].push(s)
  }
  }
  for(let k of ['g','w']){
@@ -67,6 +73,9 @@ export function drawDistricts(m,g,x,y,z,w,h){
  g.fillStyle=a.name?'#425773':'#2d425c'
  g.fill(a.path)
  if(z>.37)g.stroke(a.path)
+ }
+ for(const s of m.shapes)if(s.type==='p'&&s.kind===1){
+ g.fillStyle='#219b9e45';g.strokeStyle='#60cfca';g.lineWidth=1.25/z;g.fill(s.path);g.stroke(s.path)
  }
  roads.sort((a,b)=>a.w-b.w);g.lineCap='round';g.lineJoin='round'
  for(let stage of [0,1])for(let a of roads){
@@ -131,6 +140,17 @@ export function labels(m,g,w,h){
  if(add(s.name,a,b,r,'#fff8e7',z>.55?14:12,335))break
  }
  }
+ if(z>.23)for(const s of m.shapes){
+ if(s.type!=='p'&&s.type!=='s')continue
+ const bus=s.type==='s',key=bus||s.kind<3
+ if(!key&&z<1.15||bus&&z<.52)continue
+ const X=w/2+(s.x-x)*z,Y=h/2+(s.z-y)*z,col=bus?'#ffc576':s.kind===1?'#8affea':'#d8c9fc'
+ if(key){
+ g.beginPath();g.fillStyle=col;g.arc(X,Y,6.6,0,Math.PI*2);g.fill()
+ g.font='bold 10px sans-serif';g.fillStyle='#07182a';g.textAlign='center';g.textBaseline='middle';g.fillText(bus?'B':s.kind===1?'学':'公',X,Y)
+ }
+ for(let dy of [-18,18,-32,-50,40,-68])if(add(s.name,X,Y+dy,0,col,key?13:11,175))break
+ }
  if(z>.22)for(let s of m.shapes){
  if(s.name&&s.type==='b')for(const off of (z>=1?[0,-23,23]:[0])){
  if(add(s.name,w/2+((s.l+s.r)/2-x)*z,h/2+((s.t+s.b)/2-y)*z+off,0,'#bce7fc',z>1?13:11,195,'500'))break
@@ -141,6 +161,10 @@ export function pick(m,p){
  const x=m.x+(p.x-p.w/2)/m.z,z=m.y+(p.y-p.h/2)/m.z
  let road=null,d=Math.min(16/m.z,55),building=null,projection
  for(const s of m.shapes||[]){
+ if(s.type==='s'||s.type==='p'){
+ if(m.z>.22&&Math.hypot(s.x-x,s.z-z)*m.z<12)return {x:s.x,z:s.z,name:s.name,lines:s.lines,bus:s.type==='s',building:s.type==='p',kind:s.kind}
+ continue
+ }
  if(s.l>x+d||s.r<x-d||s.t>z+d||s.b<z-d)continue
  if(s.type==='b'&&contains(s.a,x*2,z*2))building=s
  if(s.type!=='r')continue
@@ -169,17 +193,21 @@ export function findPlaces(m){
  if(!gazette)gazette=decode('names').catch(()=>{gazette=null;return []})
  const entries=await gazette
  if(document.activeElement!==input&&panel.hidden)return
- const term=input.value.trim().toLowerCase()
+ let term=input.value.trim().toLowerCase()
+ if(/第四中学.*蓬莱|市四.*蓬莱|市十.*蓬莱|蓬莱校区|蓬莱路第二小学旧址/.test(term))term='第十中学（蓬莱'
+ if(/食品监管|食药监|食品药品监管|河南南路800/.test(term))term='黄浦区市场监督管理局'
+ if(term.includes('河南南路')&&term.includes('蓬莱路'))term='河南南路蓬莱路'
  panel.replaceChildren();panel.hidden=!term
  if(!term)return
- let list=entries.filter(([n])=>n.toLowerCase().includes(term)).map(([name,x,z,building])=>({name,x,z,building,road:!building})).concat(places.filter(p=>p.name.includes(term)))
+ let list=entries.filter(([n])=>n.toLowerCase().includes(term)).map(([name,x,z,k,lines])=>({name,x,z,building:k===1||k>2,road:k===0,bus:k===2,kind:k===3?1:k===4?2:0,lines:k===2?lines:''})).concat(places.filter(p=>p.name.includes(term)))
  let score=o=>(o.name===term?0:o.name.startsWith(term)?1:2)*3e5+dist(m.g.P,o)
  list.sort((a,b)=>score(a)-score(b))
  let used=new Set()
  for(const o of list){
- if(used.has(o.name))continue
- used.add(o.name)
- const b=document.createElement('button');b.textContent=o.name+'  ·  '+(o.building?'建筑':o.building===0?'道路':'地点')
+ const uid=o.bus?o.name+' '+o.lines:o.name
+ if(used.has(uid))continue
+ used.add(uid)
+ const b=document.createElement('button');b.textContent=o.name+'  ·  '+(o.bus?'公交 '+o.lines:o.kind===1?'学校':o.building?'建筑':o.road?'道路':'地点')
  b.onclick=()=>{input.value=o.name;hide();m.focus(o);m.z=o.building?2.1:1.21;m.paint()}
  panel.append(b)
  if(used.size>=10)break

@@ -1,8 +1,9 @@
-import {T,Batch,person} from './models.js?v=3'
-import {frontage} from './streets.js?v=3'
+import {T,Batch,person,label} from './models.js?v=5'
+import {frontage} from './streets.js?v=5'
 
 // Keep each photograph with the specific building it depicts.
 export const interiors={
+ bakery:[['pastry','月饼销售区']],
  bank:[['bankHall','门厅与石柱'],['bankDome','八角穹顶']],
  club:[['clubHall','大堂'],['clubCeiling','玻璃天窗']],
  customs:[['customsRoof','大厅航船镶嵌画']],
@@ -21,7 +22,47 @@ function panel(s,id,x,y,z,w,h,angle=0,opacity=1){
  })
  m.map=tex;m.userData.room=true;s.add(f)
 }
+function community(o){
+ const s=new T.Scene(),b=new Batch(),school=o.school
+ const wood=0xa56d44,white=0xedeee2,blue=school?0x407d75:0x2261a1
+ s.background=new T.Color(white)
+ for(let i=-5;i<5;i++)for(let j=-8;j<6;j++)b.box(i+.5,-.102,j+.5,.995,.2,.995,(i+j)%2?0xc6c7b9:0xdbd6be)
+ b.box(0,4.81,-1,10,.1,14,white);b.box(0,2.48,6,10,5,.15,white)
+ for(const sign of [-1,1]){
+ b.box(sign*5,2.48,-1,.14,5,14,white)
+ b.box(sign*4.91,.63,-1,.05,1.26,14,blue)
+ for(let i=-1;i<=1;i++){
+ b.box(sign*4.89,2.63,i*3.8,.09,2.65,3.36,0x725e50)
+ for(let t of [-1,1])for(let j of [-1,1])b.box(sign*4.83,2.63+t*.625,i*3.8+j*.8,.08,1.17,1.51,0xc3e7ed)
+ b.box(sign*2.2,4.54,i*4,2.7,.11,.47,0xfff9d1)
+ }
+ if(school)for(let j=0;j<4;j++)for(let n=0;n<2;n++){
+ const z=j*1.49-3.23,x=sign*(2.54+n*1.37)
+ b.box(x,.84,z,1.17,.09,.69,wood);b.box(x,.48,z-.73,.66,.07,.48,wood)
+ b.box(x,.86,z-.93,.62,.38,.07,wood)
+ for(let q of [-1,1]){
+ b.box(x+.45*q,.42,z,.064,.81,.5,0x596462)
+ b.box(x+.24*q,.26,z-.73,.055,.46,.35,0x555e62)
+ }
+ if(n===1||j===1)b.box(x+.07,.91,z,.33,.048,.42,j%2?0x86aba1:0xdde6da)
+ }
+ else for(let j=-2;j<=1;j++)b.box(sign*3.4,.57,j*1.48,1.68,1.14,1.21,blue)
+ }
+ b.box(0,2.16,5.83,7.85,2.33,.11,school?0x1b4b42:blue)
+ b.box(0,1.01,5.74,7.96,.11,.31,wood)
+ b.box(0,.56,3.09,school?2.6:7,1.1,.82,wood)
+ b.box(0,1.12,3.09,school?2.81:7.3,.1,.96,0xdac291)
+ b.box(.65,1.22,3.04,.52,.1,.34,0x3b525b)
+ b.mesh(s)
+ const sign=label(school?'校园开放日   ·   城市的声音':o.name,'#fffae6',school?'#19463c':'#185395')
+ sign.rotation.y=Math.PI;sign.position.set(0,2.37,5.74);sign.scale.x=1.54;s.add(sign)
+ const person1=person(9);person1.position.set(0,0,4.13);person1.rotation.y=Math.PI;s.add(person1)
+ s.add(new T.HemisphereLight(0xfff4e9,0xffdbb8,2.36))
+ const lamp=new T.PointLight(0xfff7e0,65,14,1.87);lamp.position.set(0,4.1,1);s.add(lamp)
+ return {s,person1,sign}
+}
 export function hall(o){
+ if(o.school||o.civic)return community(o)
  const id=frontage(o)?.[1],photos=interiors[id]
  if(!photos)return
  const s=new T.Scene(),b=new Batch(),gold=0xb68c51,coal=0x3f322b,ivory=0xe1d0b5

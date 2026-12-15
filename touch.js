@@ -1,4 +1,4 @@
-import {dist,clamp} from './geo.js?v=3'
+import {dist,clamp} from './geo.js?v=5'
 const $=id=>document.getElementById(id)
 let force=false,seen=false
 try{force=localStorage.getItem('nightshift-touch')==='on'}catch{}
@@ -127,13 +127,14 @@ export function touchPanel(g,goal,near,free){
  const car=r?'离开':g.stopExit?'取消停车':driving?'下车':dist(g.P,g.park)<=5?'上车':'召车'
  const call=r?(r.chatted?'':r.z>=.78?'交谈':g.approach?'走向柜台':'去柜台'):transit?'搭乘夜渡':finale?'选择结尾':walking&&near?'进店':walking?'交谈':''
  const label=(id,t)=>{const b=$(id);if(b.textContent!==t)b.textContent=t}
- label('carName',car);label('actName',call)
+ label('carName',car);label('actName',r?.o.school&&call==='去柜台'?'去讲台':walking&&call==='进店'&&near?.school?'进校':walking&&call==='进店'&&near?.civic?'进大厅':call)
  $('use').hidden=!call
  $('vehicle').classList.toggle('primary',!call)
  $('touch').dataset.state=r?'room':driving?'drive':'walk'
  $('gasText').textContent=g.gasTime>1.7?'冲刺':'油门'
  $('jobsHand').hidden=!free||!!r
  $('changeCam').hidden=!!r
+ if(r?.o.school)return r.chatted?'点「离开」返回街道':r.z>=.78?'点「交谈」听老师说':'推摇杆前进，或点「去讲台」'
  if(r)return r.chatted?'点「离开」返回街道':r.z>=.78?'点「交谈」听店主说':'推摇杆前进，或点「去柜台」'
  if(transit||finale)return '已到达 · '+call
  if(g.stopExit)return '正在停车，停稳后自动下车'

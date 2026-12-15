@@ -1,7 +1,7 @@
-import * as T from './three.js?v=3'
-import {hash,mix} from './geo.js?v=3'
+import * as T from './three.js?v=5'
+import {hash,mix} from './geo.js?v=5'
 export {T}
-import {lacquer} from './light.js?v=3'
+import {lacquer} from './light.js?v=5'
 export const basic=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 export const enamel=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,specular:0x87858c,shininess:36})
 enamel.onBeforeCompile=lacquer
@@ -125,6 +125,20 @@ export function car(paint=0xbad1ec,hero=false){
  }
  if(hero)b.box(s*.68,1,-2.01,.058,.24,.15,black)
  }
+ // Recessed number plate, diffuser, rear lamp housings, side sills and mirrors.
+ b.box(0,.295,-2.391,1.83,.19,.077,0x182032)
+ b.box(0,.452,-2.434,.52,.178,.027,0x226bb8)
+ for(let i=-3;i<4;i++)b.box(i*.06,.452,-2.45,.026,.084,.009,0xe2eeff)
+ for(let j=-3;j<=3;j++)b.box(j*.18,.198,-2.36,.03,.14,.24,0x222531)
+ for(const s of [-1,1]){
+ b.box(.76*s,.229,-2.428,.224,.117,.15,0x9faeb9)
+ b.box(.76*s,.226,-2.514,.181,.079,.021,0x0b1323)
+ b.box(.964*s,.275,0,.14,.087,2.52,0x1a2531)
+ b.box(1.02*s,.733,-.45,.033,.038,.231,chrome)
+ b.box(1.01*s,.985,.564,.209,.12,.056,0x162538)
+ b.box(.617*s,.549,2.268,.581,.037,.043,0xfffae3)
+ for(let j=0;j<3;j++)b.box(s*.469,.988+(.039*j),-1.47+.087*j,.42,.019,.047,0x192032)
+ }
  if(hero){b.box(0,1.136,-2.03,2.04,.078,.32,black);b.box(0,1.18,-2.02,2.02,.025,.26,paint)
  for(let s of [-1,1])b.box(s*.99,1.15,-2.03,.06,.18,.43,black)}
  b.mesh(group,enamel)
@@ -141,31 +155,71 @@ export function car(paint=0xbad1ec,hero=false){
  return group
 }
 export function person(i=0,hero=false){
- const group=new T.Group(),body=new Batch(),skin=[0xd89e7c,0xf4bd95,0xb57b62,0xf7c7a0][i%4],top=hero?0xf33923:[0xffbe66,0x56c5c7,0x6271a1,0xeb6141,0xe5d6b6,0xb86c93,0x345460][i%7],leg=i%2?0x29395a:black
- body.pole(0,.8,0,.165,.55,top,10,.21)
- body.pole(0,.8,0,.177,.1,leg,10)
- body.pole(0,1.29,0,.118,.22,skin)
- body.ball(0,1.57,.018,.153,skin,12,1.21)
- body.ball(0,1.65,-.032,.179,black,12,1.1)
- body.box(0,1.565,.158,.21,.044,.03,black)
- if(hero||i%3===0){
- body.ball(0,1.52,-.088,.187,black,10,1.31)
- body.pole(0,1.18,0,.211,.08,white)
- body.pole(0,1.34,0,.165,.058,black)
+ const group=new T.Group(),body=new Batch()
+ const skin=[0xc99071,0xf0c3a1,0xb67c5b,0xefbe9c][i%4],top=hero?0xb92329:[0xd4a34e,0x358489,0x496185,0xba5549,0xded4bc,0x77526c,0x254461][i%7],leg=i%2?0x304365:0x181d2b
+ const hair=[0x201c23,0x41332f,0x121726,0x4d3027][i%4],longHair=hero||i%4===2
+ const size=hero?1:.926+hash(i,3)*.14
+ group.scale.set(size*(.93+hash(i,9)*.12),size,size)
+ body.pole(0,.762,0,.176,.186,leg,12,.155)
+ body.pole(0,.9,0,.169,.375,top,14,.204)
+ body.pole(0,1.275,0,.202,.099,top,14,.11)
+ body.pole(0,.878,0,.18,.047,0x201f28,14)
+ body.box(0,1.14,.194,.014,.414,.015,0xd7bfa2)
+ body.pole(0,1.301,0,.083,.18,skin,10)
+ body.pole(0,1.336,0,.135,.06,top,12,.12)
+ body.ball(0,1.571,.015,.146,skin,12,1.25)
+ body.ball(0,1.652,-.027,.163,hair,12,.958)
+ body.ball(0,1.561,-.077,.14,hair,10,1.14)
+ body.box(0,1.55,.162,.023,.042,.022,skin)
+ body.box(0,1.489,.148,.05,.01,.012,0x945852)
+ for(let s of [-1,1]){
+ body.ball(.14*s,1.546,0,.023,skin,6,1.5)
+ body.box(.055*s,1.588,.153,.026,.014,.013,0x201923)
+ body.box(.056*s,1.615,.147,.053,.009,.013,hair)
+ if(longHair)body.ball(.124*s,1.49,-.047,.056,hair,8,2.79)
+ }
+ if(longHair)body.ball(0,1.455,-.118,.141,hair,12,1.43)
+ else if(i%3===0){body.pole(0,1.683,0,.173,.072,top,12,.13);body.box(0,1.693,.141,.243,.029,.152,top)}
+ if(hero){
+ body.pole(0,1.219,0,.204,.047,white,14)
+ body.box(0,1.102,-.189,.128,.084,.015,0xe9dbab)
+ for(let j=0;j<3;j++)body.box(j*.023-.023,1.108,-.203,.013,.057,.009,top,.23)
+ }else if(i%4===1){
+ body.box(0,1.11,-.193,.305,.378,.154,0x56443d)
+ body.box(0,1.08,-.29,.267,.19,.055,0x7d6455)
  }
  const trunk=body.mesh(group,lit),limbs=[]
- for(let s of [-1,1]){
- let a=new Batch();a.pole(0,-.76,0,.078,.75,leg,8,.103);a.box(0,-.769,.036,.18,.113,.3,white)
- let l=a.mesh(group,lit);l.position.set(s*.102,.83,0);limbs.push(l)
- a=new Batch();a.pole(0,-.48,0,.072,.5,top,8,.096);a.ball(0,0,0,.096,top)
- a.ball(0,-.52,.01,.069,skin);if(hero)a.pole(0,-.21,0,.092,.08,white)
- l=a.mesh(group,lit);l.position.set(s*.216,1.277,0);l.rotation.z=s*.13;limbs.push(l)
+ for(const s of [-1,1]){
+ let upper=new Batch(),lower=new Batch()
+ upper.pole(0,-.398,0,.079,.41,leg,8,.102)
+ lower.pole(0,-.359,0,.056,.38,leg,8,.083)
+ lower.box(0,-.399,.046,.149,.101,.267,i%3?0x29242b:white)
+ lower.box(0,-.452,.046,.15,.025,.273,0x9c9ba2)
+ const thigh=upper.mesh(group,lit),knee=lower.mesh(thigh,lit)
+ thigh.position.set(.098*s,.868,0);knee.position.y=-.392
+ upper=new Batch();lower=new Batch()
+ upper.pole(0,-.284,0,.063,.282,top,8,.082);upper.ball(0,0,0,.082,top,8)
+ if(hero)upper.pole(0,-.145,0,.081,.05,white)
+ lower.pole(0,-.235,0,.046,.258,hero||i%2?top:skin,8,.065)
+ lower.ball(0,-.274,.004,.06,skin,8,1.33)
+ const shoulder=upper.mesh(group,lit),elbow=lower.mesh(shoulder,lit)
+ shoulder.position.set(.202*s,1.276,0);shoulder.rotation.z=s*.105
+ elbow.position.y=-.27
+ limbs.push([thigh,knee,shoulder,elbow])
  }
- shadow(group,1.6,1.5);group.userData.walk=(a,k)=>{
- const d=Math.sin(a)*k
- trunk.position.y=Math.abs(d)*.07
- limbs[0].rotation.x=limbs[3].rotation.x=d;limbs[1].rotation.x=limbs[2].rotation.x=-d
+ shadow(group,1.35,1.08)
+ group.userData.walk=(a,k)=>{
+ trunk.position.y=Math.abs(Math.sin(a))*k*.053
+ trunk.rotation.y=Math.sin(a)*k*.185
+ for(let n=0;n<2;n++){
+ const [leg,knee,arm,elbow]=limbs[n],p=a+n*pi,v=Math.sin(p)*k
+ leg.rotation.x=v-.115*k
+ knee.rotation.x=.06+Math.max(0,Math.cos(p))*.91*k
+ arm.rotation.x=-v*.86+.07+k*.24
+ elbow.rotation.x=-.17-k*(.54+Math.max(v,0)*.55)
  }
+ }
+ group.userData.walk(0,0)
  return group
 }
 export function label(text,fg='#ffeed6',bg='#711f28'){

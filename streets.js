@@ -1,9 +1,15 @@
-import {T,Batch,texture} from './models.js?v=3'
-import {night} from './light.js?v=3'
+import {T,Batch,texture} from './models.js?v=5'
+import {night} from './light.js?v=5'
 
 // Each photo is tied to the front edge of its own OSM footprint. Endpoints run
 // from left to right as viewed from the street, in local east/south coordinates.
 export const fronts=[
+ ['上海特别市临时政府旧址','former',-327,2201.5,-290,2177.5,9],
+ ['上海音乐厅','concert',-1592,1195.5,-1620,1214.5,20],
+ ['小桃园清真寺','mosque',-471.5,1950.5,-446.5,1942,11],
+ ['杏花楼','bakery',-1000,433.5,-1027,440.5,28],
+ ['上海铁路博物馆','railway',-1733,-1308,-1716,-1314,17],
+ ['巴金图书馆','bajin',-1156,-1414.5,-1138,-1422.5,11],
  ['上海浦东发展银行','bank',-406.5,265,-417,182.5,28],
  ['上海海关','customs',-419.5,171.8,-424,131.5,35],
  ['外滩18号','chartered',-445,-31,-447.5,-60.5,24],
@@ -18,7 +24,7 @@ export const fronts=[
  ['四行仓库','warehouse',-2264,-202.5,-2173,-264.5,19]
 ]
 export const featured=fronts.map(([name,id,x,z,u,v,h])=>({
- name,building:true,real:true,inside:['bank','peace','club','customs'].includes(id),x:(x+u)/2,z:(z+v)/2
+ name,building:true,real:true,inside:['bank','peace','club','customs','bakery'].includes(id),x:(x+u)/2,z:(z+v)/2
 }))
 export function photoArrival(city,point){
  const spec=fronts.find(([name,id,x,z])=>point.name===name&&Math.hypot(x-point.x,z-point.z)<160)
@@ -26,8 +32,8 @@ export function photoArrival(city,point){
  const [,id,x,z,u,v,h]=spec
  const dx=u-x,dz=v-z,len=Math.hypot(dx,dz)
  const X=(x+u)/2,Z=(z+v)/2
- const radius=id==='warehouse'?10:id==='bank'?27:21
- let spot=city.road(X-dz*radius/len,Z+dx*radius/len,70,7)
+ const radius=id==='warehouse'||id==='former'||id==='bakery'?9:id==='bank'?27:21
+ let spot=city.road(X-dz*radius/len,Z+dx*radius/len,70,id==='former'||id==='mosque'?4:7)
  if(spot)spot.look={x:X,z:Z,h}
  return spot
 }
@@ -63,12 +69,14 @@ export function architecture(g,spec){
  b.box(U,y,V,W,H,D,color,a)
  }
  const edge=0xbca88a,stone=0xd1bf9e
- projected(g,id,x,z,u,v,0,h)
+ projected(g,id,x,z,u,v,0,id==='bakery'?15:h)
  box(.5,h+.12,1,w+.6,.52,3.7,stone)
  box(.5,h-.63,.2,w+.45,.16,1.67,edge)
  box(.5,.35,0,w,.6,1.15,stone)
  const [X,Z]=axis(.5,11)
- if(id==='bank'){
+ if(id==='former'){
+ for(let i=0;i<11;i++)box(.5,h+.2+i*.31,9,w-i*1.25,.35,20-i*1.69,0x95462d)
+ }else if(id==='bank'){
  b.pole(X,h,Z,11,8,0x9d8d7e,20,10)
  b.pole(X,h+8,Z,10.8,.72,stone,20)
  b.ball(X,h+8.1,Z,10.25,0x998779,24,.94)
@@ -132,7 +140,30 @@ function roadLabel(name,axis,flip,along){
 }
 // Place a northbound marker just beyond the first lamp on the Bund.
 const bundPost={x:-380,z:249,dx:-.208,dz:-.978,angle:-.21,w:12,name:'中山东一路',fixed:true}
+function junction(){
+ const g=new T.Group(),b=new Batch()
+ // The crossroads, crosswalks and signals follow the local OSM road geometry.
+ for(const [x,z,angle,w] of [[-276,2161,.394,19],[-265,2188,.31,19],[-284,2187,-1.09,5.8],[-253.5,2161,-.96,5.5]]){
+ for(let q=-w*.5+.47;q<w*.5;q+=.91){
+ b.box(x+q*Math.cos(angle),.107,z-q*Math.sin(angle),.46,.012,3.4,0xe1dfd3,angle)
+ }
+ }
+ for(const [x,z,yaw] of [[-281.8,2166.5,.35],[-252.4,2172.5,3.5],[-274,2188,-1],[-262,2157,2.1]]){
+ b.pole(x,0,z,.079,4.74,0x40434a,8)
+ b.box(x,4.34,z,.52,1.5,.34,0x182333,yaw)
+ for(let i=0;i<3;i++)b.ball(x+.176*Math.sin(yaw),4.79-.45*i,z+.176*Math.cos(yaw),.152,i===(yaw<1&&yaw>0||yaw>3?2:0)?i===2?0x32ed91:0xfc4c37:0x303439,8)
+ }
+ const sign=roadLabel('蓬莱路',true,false)
+ sign.position.set(-281.8,3.02,2166.6);sign.rotation.y=.37;g.add(sign)
+ // This real shop image is archival. Its address within the block is approximate.
+ projected(g,'fruit',-230,2158.95,-238,2163.75,.22,4)
+ b.mesh(g);return g
+}
 export function signs(world,x,z,remove){
+ if(Math.hypot(x+270,z-2176)<290){
+ if(!world.junction){world.junction=junction();world.scene.add(world.junction)}
+ }else if(world.junction){remove(world.junction);world.junction=null}
+
  // Face signs toward approaching traffic, using the actual intersecting street.
  const city=world.city,kept=new Set(),points=[],cache=world.posts??=new Map()
  const views=world.paths.filter(r=>r.name&&!r.bridge&&Math.hypot(x-r.x,z-r.z)<185)

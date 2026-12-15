@@ -1,7 +1,9 @@
-import {places,getAtlas,clamp,dist,key,cell} from './geo.js?v=3'
-import {requestDetails,drawDistricts,labels,pick,findPlaces} from './districts.js?v=3'
-import {featured} from './streets.js?v=3'
-import {panoramas} from './panoramas.js?v=3'
+import {places,getAtlas,clamp,dist,key,cell} from './geo.js?v=5'
+import {requestDetails,drawDistricts,labels,pick,findPlaces} from './districts.js?v=5'
+import {featured} from './streets.js?v=5'
+import {initLens,photoMarks} from './lens.js?v=5'
+import {localStops} from './transit.js?v=5'
+import {panoramas} from './panoramas.js?v=5'
 const $=id=>document.getElementById(id)
 export function meters(d){return d>=1000?(d/1000).toFixed(1)+' km':Math.round(d)+' m'}
 function point(g,x,z,col,r){g.fillStyle=col;g.beginPath();g.arc(x,z,r,0,Math.PI*2);g.fill()}
@@ -75,7 +77,7 @@ export class Atlas{
  constructor(game,onGo,close){
  this.g=game;this.shapes=[]
  const c=this.canvas=$('atlas')
- this.z=.48;findPlaces(this)
+ this.z=.48;findPlaces(this);initLens(this)
  this.pointers=new Map()
  this.drag=null
  this.pinch=null
@@ -166,7 +168,7 @@ export class Atlas{
   this.pointers.delete(id)
   if(e.pointerId!=null){try{if(c.hasPointerCapture?.(e.pointerId))c.releasePointerCapture(e.pointerId)}catch{}}
   if(tap){
-   this.target=pick(this,p);$('lookup').value=''
+   this.target=pick(this,p);this.cameraPoint={x:this.target.x,z:this.target.z,cx:this.x,cy:this.y};$('lookup').value=''
    this.drag=null
    this.pinch=null
    this.suppressTap=false
@@ -250,16 +252,16 @@ export class Atlas{
   }
  }
  open(goal){
- this.loadOverview();this.clearPointers()
+ this.loadOverview();this.clearPointers();this.photos()
  $('map').hidden=false;$('pins').hidden=$('results').hidden=true;$('lookup').value='';this.goal=goal;this.syncHint();this.focus(this.g.P)
  const pins=$('pins');pins.replaceChildren()
- for(const item of [goal,...panoramas,...places.slice(0,2),...featured,...places.slice(2)].filter(Boolean)){
- const b=document.createElement('button');b.textContent=item===goal?'◆  当前任务':item.pano?'360°  '+item.name:item.real?'实拍 · '+item.name+(item.inside?'   /   含内景':''):item.name
+ for(const item of [goal,...localStops,...panoramas,...places.slice(0,2),...featured,...places.slice(2)].filter(Boolean)){
+ const b=document.createElement('button');b.textContent=item===goal?'◆  当前任务':item.bus?'公交 · '+item.name:item.pano?'360°  '+item.name:item.real?'实拍 · '+item.name+(item.inside?'   /   含内景':''):item.name
  if(item===goal)b.style.color='#ffb76e'
  b.onclick=()=>this.focus(item);pins.appendChild(b)
  }
  }
- focus(o){this.clearPointers();this.x=o.x;this.y=o.z;this.z=.77;this.target={...o,name:o.name||'当前位置'};this.paint()
+ focus(o){this.clearPointers();this.x=o.x;this.y=o.z;this.z=o.kind||o.bus?1.5:.77;this.target={...o,name:o.name||'当前位置'};this.paint()
  }
  scale(mult,u=0,v=0){
  const before=this.z;this.z=clamp(before*mult,.002,8)
@@ -282,9 +284,9 @@ export class Atlas{
  if(this.goal)route(g,this.g.P,this.goal,2e5,z)
  const t=this.target;point(g,t.x,t.z,'#ff673b',9/z);point(g,t.x,t.z,'#fff3d0',4/z)
  marker(g,this.g.P.x,this.g.P.z,this.g.P.angle,10/z);g.restore()
- labels(this,g,w,h)
+ photoMarks(this,g,w,h);labels(this,g,w,h)
  $('pano').hidden=!t.pano
- $('warp').textContent=t.building?'传送到楼旁':'快速传送'
+ $('warp').textContent=t.bus?'前往车站':t.kind===1?'前往校门':t.building?'传送到楼旁':'快速传送'
  $('dest').textContent=t.name+'  ·  '+meters(dist(this.g.P,t))
  }
 }

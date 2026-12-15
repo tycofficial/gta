@@ -1,5 +1,5 @@
-import * as T from './three.js?v=3'
-import {night,mirror,reflectionMatrix,reflectance} from './light.js?v=3'
+import * as T from './three.js?v=5'
+import {night,mirror,reflectionMatrix,reflectance} from './light.js?v=5'
 export class Sun{
  constructor(scene){
  const sun=this.sun=new T.DirectionalLight(0xffc38a,4.1)

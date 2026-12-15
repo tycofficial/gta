@@ -1,9 +1,11 @@
-import {T,Batch,basic,texture,label,landmarks,car,person,gradient} from './models.js?v=3'
-import {hash,mix,clamp,cell,key,dist} from './geo.js?v=3'
-import {riverfront,bundWall} from './harbour.js?v=3'
-import {wetRoad,night,head,forward,glazing} from './light.js?v=3'
-import {architecture,frontage,signs} from './streets.js?v=3'
-import {Sun} from './sun.js?v=3'
+import {T,Batch,basic,texture,label,landmarks,car,person,gradient} from './models.js?v=5'
+import {hash,mix,clamp,cell,key,dist} from './geo.js?v=5'
+import {riverfront,bundWall} from './harbour.js?v=5'
+import {wetRoad,night,head,forward,glazing} from './light.js?v=5'
+import {architecture,frontage,signs} from './streets.js?v=5'
+import {Sun} from './sun.js?v=5'
+import {contact,solid} from './contacts.js?v=5'
+import {streetFurniture} from './transit.js?v=5'
 const PI=Math.PI
 const skyMat=new T.ShaderMaterial({
  side:T.BackSide,depthWrite:false,uniforms:{night},
@@ -56,13 +58,13 @@ function block(o,opaque,wb,lod){
  if(photo)h=photo[6]
  const heritage=x< -404&&x> -595&&z<533&&z> -510
  const mode=heritage?2:o.h>68?1:o.category===1?0:Math.floor(rand*3),mat=wb[mode],col=[0xd7c8bb,0x9aacbd,0xf1d5ad,0xb8bdca,0x93b4ca,0xddd6ca][Math.floor(hash(z,x)*6)]
- if(lod&&h<9)return
+ if(lod&&h<(o.remote?18:10))return
  for(let i=2;i<a.length;i+=2){
  const X=a[i-2],Z=a[i-1],U=a[i],V=a[i+1],len=Math.hypot(U-X,V-Z)||1
  const shade=.84+.25*(U-X)/len+.15*(V-Z)/len
  mat.quad([X,0,Z],[U,0,V],[U,h,V],[X,h,Z],col,.65*shade,Math.max(1,Math.round(len/(heritage?4.7:2.8))),Math.max(1,Math.round(h/(heritage?4.1:3.5))),shade*1.28)
  mat.styles??=[];mat.styles.push(mode,mode,mode,mode)
- if(!lod&&!photo&&len>5){
+ if(!lod&&!photo&&len>5&&!o.remote){
  if(heritage)bundWall(opaque,X,Z,U,V,len,h)
  const rim=rand>.72?0xffac72:0x98a0b7
  opaque.path(X,Z,U,V,.48,h+.06,rim)
@@ -78,15 +80,31 @@ roadMat.onBeforeCompile=wetRoad
 function street(rd,base,marks,p,city){
  const {x,z,u,v,w,dx,dz,len}=rd
  base.path(x,z,u,v,w,.037+w*.0024,w<5?0x645d71:w<=8?0x49485a:0x35394f,w*.12)
- if(w<7)return
+ if(w<5.4)return
+ if(rd.name==='蓬莱路'){
+ const c=0x998f84
+ for(let s of [-1,1]){
+ const d=s*(w/2+.9)
+ p.path(x+d*dz,z-d*dx,u+d*dz,v-d*dx,1.75,.122,c)
+ p.path(x+(d-.85*s)*dz,z-(d-.85*s)*dx,u+(d-.85*s)*dz,v-(d-.85*s)*dx,.19,.154,0xe2d4b9)
+ }
+ if(len>16)for(const s of [-1,1]){
+ const off=s*(w*.5+1.05),a=x+dx*7+dz*off,b=z+dz*7-dx*off
+ p.pole(a,0,b,.084,6.7,0x41424a,7)
+ p.box(a-dz*s,6.3,b+dx*s,2,.086,.1,0x37404a,rd.angle)
+ p.box(a-1.94*dz*s,6.22,b+1.94*dx*s,.82,.12,.42,0xfff3b0,rd.angle)
+ rd.lights??=[];if(rd.lights.length<2)rd.lights.push({x:a-1.94*dz*s,z:b+1.94*dx*s})
+ }
+ return
+ }
  const shift=(d,t)=>[x+dx*t+dz*d,z+dz*t-dx*d]
  const stripe=(d,t,k,width,col)=>marks.path(...shift(d,t),...shift(d,k),width,.086,col)
- if(w>=11){
+ if(rd.one){if(w>=8)for(let t=0;t<len;t+=7)stripe(0,t,Math.min(t+3,len),.12,0xe1d9cc)}else if(w>=11){
  stripe(.12,0,len,.12,0xfbc456);stripe(-.12,0,len,.12,0xfbc456)
  }else for(let t=0;t<len;t+=8)stripe(0,t,Math.min(t+3.4,len),.15,0xffdfaa)
  for(let s of [-1,1]){
  stripe(s*(w*.5-.26),0,len,.13,0xf0e5d6)
- if(w>10)for(let t=0;t<len;t+=7)stripe(w*.257*s,t,Math.min(t+3,len),.12,0xe1d9cc)
+ if(w>10&&!rd.one)for(let t=0;t<len;t+=7)stripe(w*.257*s,t,Math.min(t+3,len),.12,0xe1d9cc)
  if(len>16&&w>7){
  for(let t=6;t<len-3;t+=23){
  const [a,b]=shift(s*(w/2+1.7),t)
@@ -160,6 +178,7 @@ export class World{
  for(let i=0;i<26;i++){
  let m=person(i);scene.add(m);this.people.push({m,v:1.1+(i%5)*.2,i})
  }
+ this.actors=[...this.people,...this.traffic];for(const u of this.actors)u.body=this.people.includes(u)?0:1
  this.detail=1
  }
  update(x,z){
@@ -169,7 +188,7 @@ export class World{
  this.city.around(x,z,1250).catch(()=>{this.last=''})
  const keep=new Set(),patches=new Set(),cells=[]
  this.paths=[];this.sidewalks=[];this.buildings=[]
- const far=[720,1140,1550][this.detail],near=[310,495,660][this.detail],rad=Math.ceil(far/cell)+1
+ const far=[660,965,1450][this.detail],near=[270,415,615][this.detail],rad=Math.ceil(far/cell)+1
  for(let i=I-rad;i<=I+rad;i++)for(let j=J-rad;j<=J+rad;j++){
  const s=this.city.grid.get(key(i,j))
  if(!s)continue
@@ -184,8 +203,8 @@ export class World{
  }
  if(d<420){
  for(let a of s.streets){
- if(a.w>=7&&a.len>15)this.paths.push(a)
- if(a.w>=7&&a.len>12&&!a.bridge)this.sidewalks.push(a)
+ if(a.w>=5.5&&a.len>12)this.paths.push(a)
+ if(a.w>=5.5&&a.len>12&&!a.bridge)this.sidewalks.push(a)
  }
  for(let [type,o] of s.structures)if(type==='b'&&Math.hypot(x-o.x,z-o.z)<180)this.buildings.push(o)
  }
@@ -195,7 +214,7 @@ export class World{
  for(let {s,id,lod} of cells.sort((a,b)=>a.d-b.d))if(!this.meshes.has(id)){
  let m=chunk(s,lod,this.city);this.meshes.set(id,m);this.scene.add(m)
  }
- this.signage(x,z);signs(this,x,z,remove)
+ this.signage(x,z);signs(this,x,z,remove);streetFurniture(this,x,z,remove)
  const cache=this.fronts??=new Map()
  const inside=new Set()
  for(const s of cells)for(let [kind,o] of s.s.structures)if(o.photo&&Math.hypot(x-o.x,z-o.z)<360){
@@ -205,10 +224,10 @@ export class World{
  for(const [o,g] of cache)if(!inside.has(o)){remove(g);cache.delete(o)}
  }
  signage(x,z){
- const wanted=new Set(this.buildings.sort((a,b)=>Math.hypot(x-a.x,z-a.z)-Math.hypot(x-b.x,z-b.z)).slice(0,24))
+ const wanted=new Set(this.buildings.filter(o=>o.named||!o.remote&&o.category!==1&&o.category!==2).sort((a,b)=>Math.hypot(x-a.x,z-a.z)-Math.hypot(x-b.x,z-b.z)).slice(0,24))
  for(let [o,m] of this.signs)if(!wanted.has(o)){remove(m);this.signs.delete(o)}
  for(let o of wanted){
- if(o.photo||this.signs.has(o))continue
+ if(o.photo||o.civic||this.signs.has(o))continue
  // Annexes in the Customs House footprint share the main entrance.
  if(o.l>=-452&&o.r<=-419&&o.t>=130&&o.b<=175)continue
  const a=o.a
@@ -256,14 +275,16 @@ export class World{
  for(let list of [this.traffic,this.people]){
  let ped=list===this.people,paths=ped?this.sidewalks:this.paths
  for(const unit of list){
+ if(unit.i>=(ped?[12,20,26]:[8,12,15])[this.detail]){unit.m.visible=false;unit.r=null;continue}
  let {m,r}=unit
+ if(unit.pause>time&&r)continue
  if(!r||dist(m.position,P)>(ped?140:250)){
  unit.r=null;m.visible=false
  for(let k=0;k<10&&paths.length;k++){
  r=paths[Math.floor(Math.random()*paths.length)]
  let d=Math.hypot(r.x-P.x,r.z-P.z)
  if(d<(ped?13:30)||d>(ped?110:215))continue
- unit.r=r;unit.dir=Math.random()>.5?1:-1;unit.off=ped?(r.w/2+1.05)*unit.dir:-r.w*.247*unit.dir
+ unit.r=r;unit.dir=!ped&&r.one?r.one:Math.random()>.5?1:-1;unit.off=ped?(r.w/2+1.05)*unit.dir:r.one?0:-r.w*.247*unit.dir
  unit.t=Math.random()*r.len;m.visible=true;break
  }
  if(!unit.r)continue
@@ -273,14 +294,26 @@ export class World{
  const end=t<0?{x:r.x,z:r.z}:{x:r.u,z:r.v}
  const choices=(this.city.at(end.x,end.z)?.r||[]).filter(a=>a!==r&&a.w>=5&&(dist(end,a)<.3||Math.hypot(a.u-end.x,a.v-end.z)<.3))
  const next=choices.sort((a,b)=>Math.abs(b.dx*r.dx+b.dz*r.dz)-Math.abs(a.dx*r.dx+a.dz*r.dz))[0]
- if(next&&!ped){
- unit.r=r=next;unit.dir=dist(end,r)<.3?1:-1;t=unit.dir>0?0:r.len;unit.off=-r.w*.247*unit.dir
+ if(next&&!ped&&(!next.one||next.one===(dist(end,next)<.3?1:-1))){
+ unit.r=r=next;unit.dir=dist(end,r)<.3?1:-1;t=unit.dir>0?0:r.len;unit.off=r.one?0:-r.w*.247*unit.dir
  }else{unit.dir*=-1;t=clamp(t,0,r.len)}
  }
  unit.t=t
  const X=r.x+t*r.dx+unit.off*r.dz,Z=r.z+t*r.dz-unit.off*r.dx
  if(ped&&(this.city.water(X,Z)||this.city.building(X,Z,.24)||this.city.road(X,Z,3.9,8))){unit.r=null;m.visible=false;continue}
- m.position.set(X,.102,Z);m.rotation.y=r.angle+(unit.dir<0?PI:0)
+ const yaw=r.angle+(unit.dir<0?PI:0)
+ const obstacle=contact(this,X,Z,yaw,unit.body,unit)
+ if(obstacle||(!ped&&this.city.building(X,Z,.83))){
+ if(dist(m.position,{x:X,z:Z})>4||!m.visible){unit.r=null;m.visible=false;continue}
+ unit.t=clamp(t-dt*unit.v*unit.dir,0,r.len)
+ unit.pause=time+.14
+ unit.jams=(unit.jams||0)+1
+ if(ped){unit.dir*=-1;m.userData.walk(0,0)}
+ else if(unit.jams>32&&dist(P,m.position)>36){m.visible=false;unit.r=null}
+ continue
+ }
+ unit.jams=0;m.visible=true
+ m.position.set(X,.102,Z);m.rotation.y=yaw
  if(ped)m.userData.walk(time*unit.v*4.4+unit.i,.5)
  }
  }
