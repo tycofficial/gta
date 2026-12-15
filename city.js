@@ -1,7 +1,9 @@
-import {T,Batch,basic,texture,label,landmarks,car,person,gradient} from './models.js'
-import {hash,mix,clamp,cell,key,dist} from './geo.js'
-import {riverfront,bundWall} from './harbour.js'
-import {wetRoad,night,head,forward,glazing} from './light.js'
+import {T,Batch,basic,texture,label,landmarks,car,person,gradient} from './models.js?v=3'
+import {hash,mix,clamp,cell,key,dist} from './geo.js?v=3'
+import {riverfront,bundWall} from './harbour.js?v=3'
+import {wetRoad,night,head,forward,glazing} from './light.js?v=3'
+import {architecture,frontage,signs} from './streets.js?v=3'
+import {Sun} from './sun.js?v=3'
 const PI=Math.PI
 const skyMat=new T.ShaderMaterial({
  side:T.BackSide,depthWrite:false,uniforms:{night},
@@ -22,21 +24,9 @@ const skyMat=new T.ShaderMaterial({
  gl_FragColor=vec4(mix(sky,blue,night),1.);
  #include <colorspace_fragment>
  }`})
+// Plain architectural materials for locations without surveyed photographic coverage.
 function facade(variant){
- let t=texture(512,512,(g,w,h)=>{
- g.fillStyle=['#8690a8','#abc1d5','#b6b8ba'][variant];g.fillRect(0,0,w,h)
- for(let i=0;i<16;i++)for(let j=0;j<16;j++){
- const x=i*32,y=j*32,n=hash(i+variant,j)
- const light=n>.78||j===15&&n>.5
- g.fillStyle=light?(n>.9?'#fff9cb':'#ffbb80'):['#394364','#435979','#493d58','#576086'][Math.floor(n*4)]
- const gap=[3,1,6][variant]
- g.fillRect(x+gap,y+3,32-gap*2,26)
- g.fillStyle='#15224080';g.fillRect(x+gap,y+3,32-gap*2,5)
- g.fillRect(x+15,y,2,32)
- if(variant!==1){g.fillStyle='#1621358a';g.fillRect(x,y+30,32,2)}
- }
- })
- const material=new T.MeshBasicMaterial({map:t,vertexColors:true,side:T.DoubleSide})
+ const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  material.onBeforeCompile=glazing
  return material
 }
@@ -62,14 +52,17 @@ function fill(batch,rings,y,col){
 function block(o,opaque,wb,lod){
  let {x,z,h,a,rand,r,l,t,b}=o
  if(o.landmark)return
+ const photo=o.photo??=frontage(o)||false
+ if(photo)h=photo[6]
  const heritage=x< -404&&x> -595&&z<533&&z> -510
- const mode=heritage?2:Math.floor(rand*3),mat=wb[mode],col=[0xf9b5a2,0x9facd4,0xfce0bc,0xd0c2d4,0x87b7d2,0xefd7bf][Math.floor(hash(z,x)*6)]
+ const mode=heritage?2:o.h>68?1:o.category===1?0:Math.floor(rand*3),mat=wb[mode],col=[0xd7c8bb,0x9aacbd,0xf1d5ad,0xb8bdca,0x93b4ca,0xddd6ca][Math.floor(hash(z,x)*6)]
  if(lod&&h<9)return
  for(let i=2;i<a.length;i+=2){
  const X=a[i-2],Z=a[i-1],U=a[i],V=a[i+1],len=Math.hypot(U-X,V-Z)||1
  const shade=.84+.25*(U-X)/len+.15*(V-Z)/len
- mat.quad([X,0,Z],[U,0,V],[U,h,V],[X,h,Z],col,.54*shade,Math.max(1,Math.round(len/2.7))/16,Math.max(1,Math.round(h/3.2))/16,shade*1.6)
- if(!lod&&len>5){
+ mat.quad([X,0,Z],[U,0,V],[U,h,V],[X,h,Z],col,.65*shade,Math.max(1,Math.round(len/(heritage?4.7:2.8))),Math.max(1,Math.round(h/(heritage?4.1:3.5))),shade*1.28)
+ mat.styles??=[];mat.styles.push(mode,mode,mode,mode)
+ if(!lod&&!photo&&len>5){
  if(heritage)bundWall(opaque,X,Z,U,V,len,h)
  const rim=rand>.72?0xffac72:0x98a0b7
  opaque.path(X,Z,U,V,.48,h+.06,rim)
@@ -77,9 +70,9 @@ function block(o,opaque,wb,lod){
  }
  }
  fill(opaque,[a],h,col)
- if(!lod&&r-l>13&&b-t>13&&h>10)opaque.box(x,h+1,z,5,2.2,6,0x465570)
+ if(!photo&&!lod&&r-l>13&&b-t>13&&h>10)opaque.box(x,h+1,z,5,2.2,6,0x465570)
 }
-const roadMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
+const roadMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
 const lineMat=roadMat.clone();lineMat.polygonOffsetFactor=-2;lineMat.polygonOffsetUnits=-2
 roadMat.onBeforeCompile=wetRoad
 function street(rd,base,marks,p,city){
@@ -99,14 +92,19 @@ function street(rd,base,marks,p,city){
  const [a,b]=shift(s*(w/2+1.7),t)
  if(city.road(a,b,4,6)||city.water(a,b)||city.building(a,b,.25))continue
  let n=hash(a,b)
- if(n<.52){
+ if(n<.52&&t>8||n<.27){
  p.pole(a,0,b,.18,3.6,0x393039,5)
- p.ball(a,4.25,b,1.65+n,0x265757,6,1.04)
- p.ball(a+.67,5.05,b,1.35,0x416758,6,.86)
+ for(let k=0;k<6;k++){
+ const e=k*2.38+n*7,arm=k===0?0:.75+hash(a,k)*.72,h=k===0?5.85:4.09+hash(b,k)
+ const col=[0x73934d,0x45633c,0x577644,0x436345,0x5a7536,0x284b3c][k]
+ if(k>0)p.pole(a+Math.sin(e)*arm*.51,2.5,b+Math.cos(e)*arm*.51,.075,h-2.58,0x493c30,4,.05)
+ p.ball(a+Math.sin(e)*arm,h,b+Math.cos(e)*arm,1.0+hash(k,a)*.5,col,6,.85+hash(a,k)*.45)
+ }
  }else{
  p.pole(a,0,b,.086,6.4,0x222e43,5)
  p.box(a-dz*s,6.4,b+dx*s,2.15,.09,.1,0x36425a,rd.angle)
  p.box(a-dz*s*2,6.29,b+dx*s*2,.76,.14,.35,0xffeb9d,rd.angle)
+ rd.lights??=[];if(rd.lights.length<12&&!rd.lights.some(o=>Math.abs(o.x-a+dz*s*2)<.1&&Math.abs(o.z-b-dx*s*2)<.1))rd.lights.push({x:a-dz*s*2,z:b+dx*s*2})
  p.box(a,3.5,b,.58,1.75,.12,n>.78?0xfa5031:0x118691,rd.angle)
  }
  }
@@ -116,7 +114,7 @@ function street(rd,base,marks,p,city){
 }
 function remove(group){
  group.removeFromParent()
- group.traverse(o=>{o.geometry?.dispose();if(o.material?.userData.free){o.material.map?.dispose();o.material.dispose()}})
+ group.traverse(o=>{o.userData.retired=true;o.geometry?.dispose();if(o.material?.userData.free){o.material.map?.dispose();o.material.dispose()}})
 }
 function chunk(s,lod,city){
  const g=new T.Group(),p=new Batch(),wb=walls.map(()=>new Batch()),wet=new Batch(),roads=new Batch(),marks=new Batch()
@@ -125,28 +123,35 @@ function chunk(s,lod,city){
  }
  if(!lod){
  for(const a of s.streets)street(a,roads,marks,p,city)
- roads.mesh(g,roadMat);marks.mesh(g,lineMat)
+ roads.mesh(g,roadMat)?.layers.set(1);marks.mesh(g,lineMat)?.layers.set(1)
  }
- wb.forEach((b,i)=>b.mesh(g,walls[i]))
+ wb.forEach((b,i)=>{const m=b.mesh(g,walls[i]);if(m)m.geometry.setAttribute('styleId',new T.Float32BufferAttribute(b.styles,1))})
  p.mesh(g);return g
 }
 function groundPatch(o,kind){
  const b=new Batch(),g=new T.Group()
- fill(b,o.rings,kind==='w'?.013:.009,kind==='w'?0x3985a3:0x324d51);b.mesh(g,kind==='w'?water:basic);return g
+ fill(b,o.rings,kind==='w'?.013:.009,kind==='w'?0x3985a3:0x324d51);b.mesh(g,kind==='w'?water:basic)?.layers.set(1);return g
 }
 export class World{
  constructor(city){
  this.city=city;this.scene=new T.Scene()
  const scene=this.scene;scene.fog=new T.FogExp2(0xe89688,.00072)
  this.sky=new T.Mesh(new T.SphereGeometry(3100,40,20),skyMat);scene.add(this.sky)
- this.terrain=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.MeshBasicMaterial({color:0x766b76}))
+ this.terrain=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.MeshLambertMaterial({color:0x777481}))
  const paving=texture(256,256,g=>{g.fillStyle='#fff';g.fillRect(0,0,256,256);g.fillStyle='#c2c5cc';for(let i=0;i<256;i+=32){g.fillRect(i,0,1.5,256);g.fillRect(0,i,256,1.5)}})
  paving.repeat.set(1000,1000);this.terrain.material.map=paving
- this.terrain.rotation.x=-PI/2;scene.add(this.terrain)
- scene.add(new T.HemisphereLight(0xfff0ea,0xffbdaf,2.28))
- const sun=new T.DirectionalLight(0xffe6c8,1.97);sun.position.set(-170,210,-220);scene.add(sun)
+ this.terrain.rotation.x=-PI/2;scene.add(this.terrain);this.terrain.receiveShadow=true;this.terrain.layers.set(1)
+ this.sun=new Sun(scene)
  landmarks(scene);this.ferry=riverfront(scene)
  this.meshes=new Map();this.patches=new Map();this.last=''
+ this.lamps=[]
+ const glowMap=gradient('#ffd9a2')
+ for(let j=0;j<18;j++){
+ const f=new T.Sprite(new T.SpriteMaterial({map:glowMap,transparent:true,opacity:.62,depthWrite:false,blending:T.AdditiveBlending}))
+ const p=new T.Mesh(new T.PlaneGeometry(10,17),new T.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:.35}))
+ p.layers.set(1);p.rotation.x=-PI/2
+ f.scale.set(4.1,4.1,1);scene.add(f,p);this.lamps.push([f,p])
+ }
  this.signs=new Map();this.traffic=[];this.people=[]
  for(let i=0;i<15;i++){
  let m=car([0xe8b33e,0xe0e5eb,0x307295,0x7c2631,0x2f3f58,0xa6b7bd][i%6])
@@ -190,13 +195,22 @@ export class World{
  for(let {s,id,lod} of cells.sort((a,b)=>a.d-b.d))if(!this.meshes.has(id)){
  let m=chunk(s,lod,this.city);this.meshes.set(id,m);this.scene.add(m)
  }
- this.signage(x,z)
+ this.signage(x,z);signs(this,x,z,remove)
+ const cache=this.fronts??=new Map()
+ const inside=new Set()
+ for(const s of cells)for(let [kind,o] of s.s.structures)if(o.photo&&Math.hypot(x-o.x,z-o.z)<360){
+ inside.add(o)
+ if(!cache.has(o)){const m=new T.Group();architecture(m,o.photo);cache.set(o,m);this.scene.add(m)}
+ }
+ for(const [o,g] of cache)if(!inside.has(o)){remove(g);cache.delete(o)}
  }
  signage(x,z){
  const wanted=new Set(this.buildings.sort((a,b)=>Math.hypot(x-a.x,z-a.z)-Math.hypot(x-b.x,z-b.z)).slice(0,24))
  for(let [o,m] of this.signs)if(!wanted.has(o)){remove(m);this.signs.delete(o)}
  for(let o of wanted){
- if(this.signs.has(o))continue
+ if(o.photo||this.signs.has(o))continue
+ // Annexes in the Customs House footprint share the main entrance.
+ if(o.l>=-452&&o.r<=-419&&o.t>=130&&o.b<=175)continue
  const a=o.a
  let best=Infinity,P
  for(let i=2;i<a.length;i+=2){
@@ -222,13 +236,21 @@ export class World{
  }
  lightsAt(P){head.value.set(P.x,0,P.z);forward.value.set(Math.sin(P.angle),0,Math.cos(P.angle))}
  setLighting(value){
- night.value=value
+ this.sun.setNight(value)
  this.scene.fog.color.set(value?0x413657:0xe89688)
  this.terrain.material.color.set(value?0x393451:0x766b76)
- basic.color.set(value?0xa6addd:0xffffff)
+ basic.color.set(0xffffff)
  }
  simulate(P,dt,time){
  this.ferry(time)
+ if(this.showAt!==this.last||this.brightness!==night.value){
+ this.showAt=this.last;this.brightness=night.value
+ const active=this.paths.flatMap(r=>r.lights||[]).sort((a,b)=>dist(P,a)-dist(P,b))
+ this.lamps.forEach(([f,b],i)=>{
+ const a=active[i];f.visible=b.visible=!!a&&dist(P,a)<126
+ if(a){f.position.set(a.x,6.19,a.z);b.position.set(a.x,.098,a.z);f.material.opacity=.24+night.value*.6;b.material.opacity=.063+night.value*.44}
+ })
+ }
  this.lightsAt(P)
  water.uniforms.t.value=time
  for(let list of [this.traffic,this.people]){

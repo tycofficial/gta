@@ -1,4 +1,4 @@
-import {Batch,T} from './models.js'
+import {Batch,T} from './models.js?v=3'
 const {hypot,cos,sin}=Math
 const steel=0x3b5366,edge=0x8d999f
 function beam(b,A,B,width,color){

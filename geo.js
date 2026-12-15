@@ -25,7 +25,11 @@ export async function decode(name){
  const body=r.body.pipeThrough(new DecompressionStream('gzip'))
  return new Response(body).json()
 }
-export const atlas=decode('atlas').then(a=>{a.files=new Set(a.tiles);return a}).catch(()=>null)
+let index
+export function getAtlas(){
+ if(!index)index=decode('atlas').then(a=>{a.files=new Set(a.tiles);return a}).catch(e=>{index=null;throw e})
+ return index
+}
 export class City{
  constructor(){this.grid=new Map();this.parts=new Map();this.loaded=new Set();this.version=0}
  slot(i,j){
@@ -87,7 +91,7 @@ export class City{
  async load(i,j){
  const k=key(i,j)
  if(!this.parts.has(k)){
- const p=(async()=>{if(k!=='0_0'&&!(await atlas)?.files.has(k))return
+ const p=(async()=>{if(k!=='0_0'&&!(await getAtlas()).files.has(k))return
  const data=await decode(k);this.unpack(data)})().catch(e=>{this.parts.delete(k);throw e})
  this.parts.set(k,p)
  }
@@ -99,11 +103,11 @@ export class City{
  return Promise.all(jobs)
  }
  at(x,z){return this.grid.get(ID(x,z))}
- road(x,z,range=40,min=5){
+ road(x,z,range=40,min=5,name=null){
  let best=range*range,result
  const visit=s=>{if(!s)return
  for(const a of s.r){
- if(a.w<min)continue
+ if(a.w<min||name&&a.name!==name)continue
  let t=clamp((x-a.x)*a.dx+(z-a.z)*a.dz,0,a.len),u=a.x+a.dx*t,v=a.z+a.dz*t,d=sq(x-u,z-v)
  if(d<best){best=d;result={x:u,z:v,d:Math.sqrt(d),a,angle:a.angle}}
  }}

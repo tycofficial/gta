@@ -1,9 +1,11 @@
-import {CitySound} from './sound.js'
-import {T} from './models.js'
-import {dist,places,clamp,hash} from './geo.js'
-import {Atlas,radar,meters} from './map.js'
-import {Game} from './engine.js'
-import {spawn,scenes,sayings,navigate} from './story.js'
+import {viewer} from './panoramas.js?v=3'
+import {CitySound} from './sound.js?v=3'
+import {T} from './models.js?v=3'
+import {dist,places,clamp,hash} from './geo.js?v=3'
+import {Atlas,radar,meters} from './map.js?v=3'
+import {Game} from './engine.js?v=3'
+import {spawn,scenes,sayings,navigate} from './story.js?v=3'
+import {mobile,bindControls,touchPanel} from './touch.js?v=3'
 const $=id=>document.getElementById(id)
 const audio=new CitySound()
 let muted=false,game,map,mode='home',story=false,index=0,credits=0,goal=null,race=0,timer=0,near=null,ending='',save=null,job=0,jobTimer=0
@@ -19,8 +21,8 @@ function show(id,visible){$(id).hidden=!visible}
 function text(id,str){if($(id).textContent!==str)$(id).textContent=str}
 function state(s){
  mode=s
- for(const [id,visible] of Object.entries({home:s==='home',loading:s==='loading',hud:s==='play',dialog:['guide','pause','choice'].includes(s),tools:s==='home'||s==='play',map:s==='map'}))show(id,visible)
- game?.keys.clear()
+ for(const [id,visible] of Object.entries({home:s==='home',gallery:s==='gallery',viewer:s==='panorama',loading:s==='loading',hud:s==='play',dialog:['guide','pause','choice'].includes(s),tools:s==='home'||s==='play',map:s==='map'}))show(id,visible)
+ release()
  if(s==='home')text('startlabel',save?'继续剧情':'开始剧情')
  audio.mute(muted||!['play','home'].includes(s))
  last=performance.now();hudTime=0
@@ -51,8 +53,10 @@ function setScene(n,talk=true){
 function next(){
  credits+=200;audio.play('mission');setScene(index+1)
 }
-function closeRoom(){game.leave();audio.play('door');if(story&&index===2)setScene(1,false);speak('',0)}
+function closeRoom(){release();game.leave();audio.play('door');if(story&&index===2)setScene(1,false);speak('',0)}
 function entrance(g){
+ const visit=g.arrival
+ if(visit&&dist(g.P,visit)<7)return visit.door
  let o=g.city.building(g.P.x,g.P.z,17)
  if(!o&&story&&index===1&&dist(g.P,goal)<40)o=g.city.building(goal.x,goal.z,48)
  return o
@@ -74,10 +78,10 @@ function interact(){
  if(goal.kind==='ferry'){travel({x:511,z:-160,name:'陆家嘴'},true);return}
  if(goal.kind==='end'){choice();return}
  }
- if(g.drive){speak('减速后按 F 下车，步行靠近建筑可进入。',2.4);return}
+ if(g.drive){speak('下车后，步行靠近建筑就能进入。',2.4);return}
  const o=entrance(g)
  if(o){
- g.enter(o);audio.play('door');if(story&&index===1&&dist(g.P,goal)<100)setScene(2)
+ release();g.enter(o);audio.play('door');if(story&&index===1&&dist(g.P,goal)<100)setScene(2)
  else speak(o.name+'  /  店主 · '+o.owner,3)
  return
  }
@@ -97,6 +101,15 @@ function task(){
  jobTimer=120;job=1;updateGoal({x:q.x,z:q.z,name:q.a.name||'街区路口',what:'限时送达录音带'})
  speak('夜班急送  /  两分钟内把母带送到光圈，报酬 ¥500。')
 }
+async function restartRace(){
+ text('status','正在返回外白渡桥');show('retry',false);state('loading')
+ try{
+ const ok=await game.go({x:-400,z:-604,angle:-.26},true)
+ if(!ok)throw Error('无法载入桥头')
+ setScene(4,false);speak('已回到桥头，再试一次。沿江向南通过两道光圈。')
+ state('play')
+ }catch(e){error(e)}
+}
 function objective(dt){
  const g=game
  if(!goal||g.indoor)return
@@ -106,7 +119,7 @@ function objective(dt){
  else if(goal.kind==='walk'&&!g.drive&&d<25)next()
  else if(goal.kind==='race'){
  timer-=dt
- if(timer<=0){setScene(4,false);speak('错过了录音时段，电台又给你留了 90 秒。')}
+ if(timer<=0){restartRace();return}
  else if(d<21&&g.drive){
  if(!race){race=1;updateGoal({...goal,x:-409,z:14});audio.play('cash');speak('还差一道光圈，沿江继续往南。',3)}
  else next()
@@ -132,7 +145,6 @@ function marker(){
  m.style.left=clamp(50+50*X,5,95)+'%';m.style.top=clamp(50-50*Y,25,76)+'%'
  m.firstElementChild.textContent=meters(d);m.hidden=d<6
 }
-const isTouch=()=>matchMedia('(pointer:coarse)').matches||innerWidth<=760
 function hud(){
  const g=game,p=g.P,r=g.indoor
  const sp=Math.round(Math.abs(g.vel)*3.6)
@@ -147,8 +159,9 @@ function hud(){
  let sub=goal?meters(d)+'  ·  '+(goal.name||'目的地'):ending?'继续在上海自由探索':'在地图上选择街区，或接一单夜班急送'
  if(goal?.kind==='race')sub='剩余 '+Math.ceil(timer)+' 秒  ·  '+race+' / 2   ·  '+meters(d)
  if(job)sub='剩余 '+Math.ceil(jobTimer)+' 秒  ·  '+meters(d)
- if(r){target=r.o.name+'  /  一楼';sub=r.chatted?'再按一次互动即可离开':'店主 · '+r.o.owner+'  /  走近柜台交谈'}
+ if(r){target=r.o.name+'  /  一楼';sub=r.chatted?'交谈结束，可以离开':'店主 · '+r.o.owner+'  /  走近柜台交谈'}
  text('target',target);text('remaining',sub)
+ show('inspect',!!r?.photos)
  show('speed',g.drive)
  if(g.drive)$('speed').innerHTML=String(sp).padStart(3,'0')+'<small>'+(g.vel<-.1?'R':'D')+' &nbsp; KM/H</small>'
  let hint=''
@@ -162,7 +175,7 @@ function hud(){
  }else if(index===1&&story&&d<90)hint='空格刹车    /    F 下车，向西侧楼房靠近'
  else if(sp<14)hint='WASD  驾驶    /    F  下车    /    M  地图'+(!story&&!job?'    /    J  接单':'')
  else hint='空格  手刹    /    C  视角    /    Esc  暂停'
- if(isTouch())hint=r?(r.chatted?'互动离开':r.z>=.78?'互动交谈':'按 ▲ 走向柜台'):near?'互动进入 '+near.name:g.drive?'按住 ▲ 加速，▼ 减速或倒车':'拖动视角，靠近建筑互动'
+ if(mobile())hint=touchPanel(g,goal,near,!story&&!job)
  text('hint',hint);radar(g,goal)
 }
 function resize(){game?.size();if(mode==='map')map.paint()}
@@ -196,7 +209,11 @@ async function start(isStory){
  await new Promise(r=>setTimeout(r,40))
  if(!game){
  game=new Game($('view'));map=new Atlas(game,travel,()=>state('play'))
+ const panorama=viewer(game,state)
+ $('pano').onclick=()=>panorama(map.target)
+ $('returnMap').addEventListener('click',()=>map.paint())
  game.onhit=()=>audio.play('crash')
+ game.onExit=()=>{release();game.toggle();audio.play('door');hudTime=0}
  }
  story=isStory;job=0;ending='';index=0
  credits=isStory&&save?save.credits:0
@@ -218,13 +235,16 @@ async function travel(point,ferry=false){
  const ok=await game.go(point)
  if(!ok)speak('这个位置附近没有公路，请在地图上重新选点。')
  else if(ferry)next()
- else{speak('已抵达  /  '+point.name,2);if(story&&index===2)setScene(1,false)}
+ else{
+ const d=dist(game.P,point),street=game.city.road(game.P.x,game.P.z,8,4)?.a.name
+ speak(d>45?'已到'+(street||'附近道路')+'，距'+point.name+' '+meters(d):'已抵达  /  '+point.name,2.8)
+ if(story&&index===2)setScene(1,false)
+ }
  state('play')
  }catch(e){error(e)}
 }
 function openMap(){
  if(mode==='map'){state('play');return}
- if(game.indoor){closeRoom()}
  state('map');map.open(goal)
 }
 function reset(){if(game.indoor)closeRoom();if(!game.reset())travel(places[0]);else{state('play');speak('已将跑车移回公路',2)}}
@@ -240,23 +260,41 @@ function dialog(guide=false){
  state(guide?'guide':'pause')
  text('heading',guide?'操作指南':'暂停')
  text('resume',guide?'返回':'继续游戏')
- show('manual',true);show('tips',true)
+ show('manual',!mobile());show('tips',!mobile());show('handbook',guide&&mobile());show('attribution',guide)
+
+ $('touchMode').hidden=(navigator.maxTouchPoints>0||innerWidth<=900||matchMedia('(any-pointer:coarse)').matches)
  for(let id of ['toMap','reset','camera','exit','quality','lighting','paint'])show(id,!guide)
  show('jobs',!guide&&!story&&!job)
  show('choiceA',false);show('choiceB',false)
 }
 function choice(){
- state('choice')
+ state('choice');show('attribution',false)
  text('heading','把谁的声音留给上海？')
  for(let id of ['manual','tips','resume','toMap','reset','camera','exit','quality','jobs','lighting','paint'])show(id,false)
- show('choiceA',true);show('choiceB',true)
+ show('choiceA',true);show('choiceB',true);show('handbook',false);show('touchMode',false);text('resume','暂不选择');show('resume',true)
 }
 function finish(old){
  ending=old?'回声':'新声';updateGoal(null);credits+=2000;store();state('play');audio.play('mission')
  speak(old?'那晚，整座城市都听见了停航多年的汽笛。老船长给电台写了第一封信。':'你按下录音键。风、车流、你的笑声，成了新一季《浦江夜航》的片头。',12)
 }
+let photoIndex=0
+function showPhoto(i){
+ const r=game.indoor
+ if(!r?.photos)return
+ photoIndex=i%r.photos.length
+ const [id,name]=r.photos[photoIndex]
+ const caption=r.o.name+' · '+name
+ $('original').src='streets/'+id+'.webp';$('original').alt=caption
+ text('caption',caption);show('nextPhoto',r.photos.length>1)
+ state('gallery')
+}
+$('inspect').onclick=()=>showPhoto(0)
+$('nextPhoto').onclick=()=>showPhoto(photoIndex+1)
+$('closePhoto').onclick=()=>state('play')
 function act(k){
  if(k==='Escape'){
+ if(mode==='gallery'){state('play');return}
+ if(mode==='panorama'){$('returnMap').click();return}
  if(mode==='map'||mode==='pause'||mode==='choice')state('play')
  else if(mode==='guide')state('home')
  else if(mode==='play')dialog()
@@ -292,7 +330,7 @@ $('quality').onclick=()=>{game.quality=(game.quality+1)%4;game.scale=1;game.size
 $('toMap').onclick=$('radar').onclick=openMap;$('retry').onclick=()=>location.reload()
 window.addEventListener('resize',resize)
 window.addEventListener('keydown',e=>{
- if(e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT')return
  if(mode==='play'&&/^(Space|Arrow)/.test(e.code))e.preventDefault()
  if(!e.repeat)act(e.code)
  if(mode==='play')game.keys.add(e.code)
@@ -300,12 +338,5 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>game?.keys.delete(e.code))
 window.addEventListener('blur',()=>game?.keys.clear())
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play')dialog()})
-for(let b of document.querySelectorAll('#touch button')){
- b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(b.dataset.act)act(b.dataset.act);else game.keys.add(b.dataset.key)}
- b.onlostpointercapture=b.onpointerup=b.onpointercancel=()=>game?.keys.delete(b.dataset.key)
-}
-const canvas=$('view');let drag=null
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}
-canvas.onpointermove=e=>{if(mode==='play'&&drag){game.steer(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY]}}
-canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>drag=null
+const release=bindControls({get:()=>game,act,exit:closeRoom,engage:interact,active:()=>mode==='play',refresh:()=>dialog(mode==='guide')})
 state('home');requestAnimationFrame(frame)

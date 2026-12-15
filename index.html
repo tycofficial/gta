@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <title>沪上夜行 · Shanghai Nightshift</title>
 <meta name="theme-color" content="#081322">
-<link rel="icon" href="mark.svg"><link rel="preload" href="cover.webp" as="image"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="touch.css"><link rel="stylesheet" href="atlas.css">
+<link rel="modulepreload" href="three.js?v=3">
+<link rel="icon" href="mark.svg"><link rel="preload" href="cover.webp" as="image"><link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -28,28 +30,58 @@
   <div id="radar"><canvas id="mini" width="400" height="400"></canvas><div id="place"></div></div>
   <div id="speed"></div><div id="hint"></div>
   <div id="talk" hidden></div>
-  <div id="touch">
-    <div><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button></div>
-    <div><button data-key="KeyS">▼</button><button data-key="KeyW">▲</button></div>
-    <aside><button data-act="KeyF">上下车</button><button data-act="KeyE">互动</button><button data-key="Space">手刹</button></aside>
+  <div id="touch" data-state="drive">
+    <div id="stick" aria-label="移动与转向"><span id="nub"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="4"/><path d="M5 15l12 4m18-4-12 4m-3 5v12"/></svg></span></div>
+    <div id="pedals">
+      <button data-hold="Space" id="brake">手刹</button>
+      <button data-hold="KeyS" id="reverse"><svg viewBox="0 0 24 24"><path d="m5 6 7 7 7-7M5 12l7 7 7-7"/></svg>刹车</button>
+      <button data-hold="KeyW" id="gas"><svg viewBox="0 0 24 24"><path d="m5 18 7-7 7 7M5 12l7-7 7 7"/></svg><span id="gasText">油门</span></button>
+    </div>
+    <button id="jump"><svg viewBox="0 0 24 24"><path d="M12 18V3M5 10l7-7 7 7M4 21h16"/></svg>跳跃</button>
+    <div id="context">
+      <button id="vehicle"><svg viewBox="0 0 24 24"><path d="M3 18V9l3-6h12l3 6v9zM3 9h18M5 18v3m14-3v3M6 13h3m6 0h3"/></svg><span id="carName">下车</span></button>
+      <button id="use" class="primary"><span id="actName">互动</span></button>
+    </div>
+    <div id="extras">
+      <button id="horn" aria-label="鸣笛"><svg viewBox="0 0 24 24"><path d="M3 10h4l7-6v16l-7-6H3zM17 9q3 3 0 6m3-9q5 6 0 12"/></svg></button>
+      <button id="changeCam" aria-label="切换视角"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+      <button id="jobsHand" hidden>接单</button>
+    </div>
   </div>
+  <button id="inspect" hidden>实拍内景</button>
   <button id="pause" aria-label="暂停">Ⅱ</button>
   <a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
 </div>
 <div id="tools">
- <button id="audio" aria-label="声音" title="声音 V"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="on" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="M16 9l6 6m-6 0 6-6"/></svg></button>
+ <button id="audio" aria-label="声音" title="声音"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="on" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="M16 9l6 6m-6 0 6-6"/></svg></button>
  <button id="full" aria-label="全屏" title="全屏"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg></button>
 </div>
 <section id="map" hidden>
   <canvas id="atlas"></canvas><header><h2>上海市域</h2><p>拖动平移 · 滚轮缩放 · 点击道路选点</p></header>
-  <div id="pins"></div>
+  <div id="finder"><div id="address"><button id="listPins" aria-label="地点列表">地点 ▾</button><input autocomplete="off" type="search" id="lookup" placeholder="搜索道路或建筑" enterkeyhint="search" aria-label="搜索道路或建筑"></div><div id="results" hidden></div></div>
+  <div id="pins" hidden></div>
   <div id="maptools"><button id="zoomIn">＋</button><button id="zoomOut">−</button><button id="locate">定位</button><button id="fit">全市</button></div>
-  <div id="travel"><div id="dest"></div><button id="warp" class="hot">快速前往</button><button id="back">返回游戏</button></div>
+  <div id="travel"><div id="dest"></div><button id="pano" hidden>360° 实景</button><button id="warp" class="hot">快速前往</button><button id="back">返回游戏</button></div>
   <a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a>
+</section>
+<div id="viewer" hidden>
+   <div id="panolabel"><b id="panoname"></b><br><a id="author" target="_blank" rel="noopener"></a></div>
+   <button id="returnMap">返回地图</button>
+   <div><button id="panoPlus">＋</button><button id="panoMinus">−</button></div>
+</div>
+<section id="gallery" hidden>
+ <img id="original" alt=""><div><strong id="caption"></strong><a href="credits.html" target="_blank" rel="noopener">照片来源 ↗</a></div>
+ <button id="nextPhoto">下一张</button><button id="closePhoto">回到室内</button>
 </section>
 <section id="dialog" hidden>
  <article>
  <h2 id="heading">操作指南</h2>
+ <div id="handbook">
+ <p><b>驾驶</b>左手拖动方向盘转向，右手按住油门。长按可冲刺，按住刹车可停车并倒车。点「下车」会自动停稳再下车。</p>
+ <p><b>步行</b>推摇杆移动，推满奔跑。拖动空白处转身。靠近建筑点「进店」，再点「去柜台」和「交谈」。在有「实拍内景」按钮的大厅，可拖动视角抬头看，也可点按钮看原图。</p>
+ <p><b>探索</b>点小地图，双指缩放，选点传送。离车较远可点「召车」。右上角暂停可换车漆、切换夜景或画质。</p>
+ <p>地图里可搜索道路和楼名，点「地点」可看实拍全景。剧情仅保存在本机。人物和室内场景为虚构。</p>
+ </div>
  <div id="manual">
  <div><kbd>W A S D</kbd>移动 / 驾驶</div><div><kbd>F</kbd>上车 / 下车</div>
  <div><kbd>Shift</kbd>跑步 / 加速</div><div><kbd>空格</kbd>手刹 / 跳跃</div>
@@ -59,9 +91,10 @@
  <div><kbd>H</kbd>鸣笛</div><div><kbd>Esc</kbd>暂停 / 返回</div>
  </div>
  <p id="tips">拖动视角环顾四周，点击小地图可以选点旅行。靠近楼体后按 E 进入一楼，走到店主面前交谈。剧情进度仅保存在本机。建筑内部、人物与故事均为虚构。</p>
- <div id="actions"><button class="hot" id="resume">返回</button><button id="toMap">城市地图</button><button id="reset">召车</button><button id="camera">视角</button><button id="quality">画质 · 自动</button><button id="exit">主菜单</button></div>
+ <a id="attribution" href="credits.html" target="_blank" rel="noopener">实拍素材与地图来源 ↗</a>
+ <div id="actions"><button class="hot" id="resume">返回</button><button id="touchMode">切换触控</button><button id="toMap">城市地图</button><button id="reset">召车</button><button id="camera">视角</button><button id="quality">画质 · 自动</button><button id="exit">主菜单</button></div>
  </article>
 </section>
 <div id="loading" hidden><div></div><strong id="status">正在驶入外滩</strong><button id="retry" hidden>返回首页</button></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=3"></script>
 </body></html>

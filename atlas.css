@@ -1,0 +1,27 @@
+#map #finder{position:absolute;left:var(--left);top:var(--top);max-width:min(345px,calc(100vw - var(--left) - var(--right) - 73px));width:72vw;pointer-events:auto;z-index:3}
+#address{display:flex;background:#0b1829ee;border:1px solid #91b8cf63;border-radius:12px;overflow:hidden}
+#address button{padding:12px 14px;font-size:14px;color:#ffb687;white-space:nowrap;min-height:45px}
+#lookup{width:100%;min-width:0;font-size:16px;padding:10px 12px;background:#22364b;color:white;border:0;outline:0;user-select:text;touch-action:manipulation}
+#lookup::placeholder{color:#c5cfdc}
+#map header h2{display:none}
+#map header{left:var(--left);top:calc(var(--top) + 47px)}
+#map header p{margin:4px 0;padding:0 6px;color:#ddecfa;background:#0b172980;border-radius:4px}
+#map #pins,#results{max-height:calc(100dvh - var(--top) - var(--bottom) - 145px);background:#08192df5;border-radius:10px;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;z-index:4}
+#map #pins{left:var(--left);top:calc(var(--top) + 54px)}
+#results{margin-top:5px;line-height:2;font-size:14px}
+#results button,#map #pins button{width:100%;height:46px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;justify-content:flex-start;letter-spacing:.02em;padding:12px 14px;border-bottom:1px solid #c4e1fa16}
+#map #maptools{right:var(--right);top:var(--top)}
+#maptools button,#travel button,#dest,#viewer button{border-radius:10px;box-shadow:0 2px 6px #05112833;min-height:45px;white-space:nowrap}
+#maptools button:not(.hot),#travel button:not(.hot){background:#08172cef}
+#travel{right:var(--right);bottom:var(--bottom)}
+#dest{max-width:85vw;overflow:hidden;text-overflow:ellipsis;line-height:1.65}
+#map #pano{background:#ffce87;color:#38200e}
+#viewer{position:fixed;inset:0;pointer-events:none;z-index:7}
+#viewer button,#viewer a{pointer-events:auto}
+#viewer #returnMap{position:absolute;right:var(--right);top:var(--top)}
+#panolabel{position:absolute;top:var(--top);left:var(--left);background:#071529c9;padding:9px 12px;border-radius:9px;max-width:calc(100vw - var(--left) - var(--right) - 128px);line-height:1.5;font-size:14px}
+#panolabel a{font-size:12px;color:#ffe7bc;text-decoration:none}
+#viewer div:last-child{position:absolute;right:var(--right);bottom:var(--bottom);display:flex;gap:6px}
+#viewer button{background:#0d223bdd}
+@media(max-width:550px){#map #dest{max-width:100%;font-size:13px;min-height:auto;padding:6px 10px}#map #travel{max-width:calc(100vw - var(--left) - var(--right))}#map #travel button{padding:12px 13px}}
+@media(max-height:360px){#map #maptools{gap:3px}#map #maptools button{min-height:41px}#map #pins,#map #results{max-height:calc(100dvh - var(--top) - var(--bottom) - 115px)}}

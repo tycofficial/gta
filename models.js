@@ -1,7 +1,10 @@
-import * as T from './three.js'
-import {hash,mix} from './geo.js'
+import * as T from './three.js?v=3'
+import {hash,mix} from './geo.js?v=3'
 export {T}
-export const basic=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+import {lacquer} from './light.js?v=3'
+export const basic=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+export const enamel=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,specular:0x87858c,shininess:36})
+enamel.onBeforeCompile=lacquer
 const lit=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 const colorCache=new Map()
 function rgb(col){if(!colorCache.has(col))colorCache.set(col,new T.Color(col));return colorCache.get(col)}
@@ -49,8 +52,10 @@ export class Batch{
  g.setAttribute('position',new T.Float32BufferAttribute(this.p,3))
  g.setAttribute('color',new T.Float32BufferAttribute(this.c,3))
  g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2));g.setIndex(this.idx)
- if(mat===lit)g.computeVertexNormals()
+ if(mat.isMeshLambertMaterial||mat.isMeshPhongMaterial)g.computeVertexNormals()
  const m=new T.Mesh(g,mat)
+ m.castShadow=(mat.isMeshLambertMaterial||mat.isMeshPhongMaterial)&&!mat.polygonOffset
+ m.receiveShadow=true
  parent?.add(m);return m
  }
 }
@@ -122,7 +127,7 @@ export function car(paint=0xbad1ec,hero=false){
  }
  if(hero){b.box(0,1.136,-2.03,2.04,.078,.32,black);b.box(0,1.18,-2.02,2.02,.025,.26,paint)
  for(let s of [-1,1])b.box(s*.99,1.15,-2.03,.06,.18,.43,black)}
- b.mesh(group,lit)
+ b.mesh(group,enamel)
  const wheels=[]
  for(let s of [-1,1])for(let z of [-1.42,1.45]){
  const wheel=new Batch()

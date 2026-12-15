@@ -1,6 +1,8 @@
-import {T,Batch,basic,label,person,car} from './models.js'
-import {World} from './city.js'
-import {City,clamp,dist,mix,hash} from './geo.js'
+import {T,Batch,basic,label,person,car} from './models.js?v=3'
+import {hall} from './halls.js?v=3'
+import {photoArrival} from './streets.js?v=3'
+import {World} from './city.js?v=3'
+import {City,clamp,dist,mix,hash} from './geo.js?v=3'
 const pi=Math.PI,{sin,cos}=Math
 const angleDiff=(a,b)=>Math.atan2(sin(a-b),cos(a-b))
 const paints=[0xb9d0ed,0xf53922,0x26c1b0,0xffac2e,0x4945a1,0xf5ebde]
@@ -69,8 +71,12 @@ function room(o){
  if(lounge){for(let i=0;i<17;i++)g.box(-3.2+i*.4,2.45,5.91,.12,4.9,.083,wood)}
  g.mesh(s)
  const sign=label(o.name,'#ffedc5','#812e27');sign.position.set(0,2.7,5.89);sign.rotation.y=pi;s.add(sign)
+ const bulb=new T.PointLight(0xffbe88,51,10,1.7)
+ bulb.position.set(-1.98,3.51,2);s.add(bulb)
+ const bulb2=new T.PointLight(0xffddb9,30,9,1.7)
+ bulb2.position.set(1.94,3.55,-2.8);s.add(bulb2)
  const person1=person(o.idx);person1.position.set(0,0,4.03);person1.rotation.y=pi;s.add(person1)
- s.add(new T.HemisphereLight(0xfff8ee,0xffdbbd,3.72))
+ s.add(new T.HemisphereLight(0xe8eaff,0xe9b698,1.42))
  return {s,person1,sign}
 }
 export class Game{
@@ -103,13 +109,31 @@ export class Game{
  this.world.detail=[1,0,1,2][this.quality]
  }
  async go(point,exact=false){
- const c=this.city;await c.around(point.x,point.z,1100)
- let r=c.road(point.x,point.z,950,7)||c.road(point.x,point.z,950,4)
+ // Keep the old district playable if a download fails. Retire it only after a valid landing.
+ const c=(this.city.parts.size>10&&dist(this.P,point)>2600)?new City():this.city
+ await c.around(point.x,point.z,1100)
+ const near=(point.road&&c.road(point.x,point.z,45,4,point.name))||c.road(point.x,point.z,35,4)
+ let r=photoArrival(c,point)||near||c.road(point.x,point.z,950,7)||c.road(point.x,point.z,950,4)
  if(!r)return false
+ if(this.city!==c){
+ this.city=this.world.city=c;this.world.last=''
+ for(const n of [...this.world.people,...this.world.traffic])n.r=null
+ }
  if(this.indoor)this.leave()
  const P=this.P
  P.x=exact?point.x:r.x;P.z=exact?point.z:r.z;P.angle=point.angle??r.angle
  this.park={...P};this.drive=true;this.vel=this.orbit=this.pitch=this.jump=this.vy=0;this.camY=P.angle
+ this.arrival=null;this.looking=0;this.sweep=false
+ if(point.building){
+ const door=c.at(point.x,point.z)?.b.find(o=>o.name===point.name&&point.x>=o.l-5&&point.x<=o.r+5&&point.z>=o.t-5&&point.z<=o.b+5)||c.building(point.x,point.z,1.5)
+ if(door&&dist(P,point)<100)this.arrival={...P,door}
+ }
+ if(r.look){
+ const target=r.look
+ this.orbit=angleDiff(Math.atan2(target.x-P.x,target.z-P.z),P.angle)
+ this.pitch=-clamp(target.h/(dist(target,P)+8)*.42,.28,.76)
+ this.looking=3600;this.sweep=true
+ }
  this.world.update(P.x,P.z);this.draw(0)
  return true
  }
@@ -131,34 +155,58 @@ export class Game{
  const x=this.P.x+cos(this.P.angle)*1.8*a,z=this.P.z-sin(this.P.angle)*1.8*a
  if(!this.city.blocked(x,z,.3)){this.P.x=x;this.P.z=z;break}
  }
- this.camY=this.P.angle;this.orbit=this.pitch=0
+ const visit=this.arrival
+ this.camY=visit&&dist(visit,this.P)<7?Math.atan2(visit.door.x-this.P.x,visit.door.z-this.P.z):this.P.angle
+ this.orbit=this.pitch=0
  }else{
- if(dist(this.P,this.park)>5)return '靠近跑车，或按 R 召车'
+ if(dist(this.P,this.park)>5)return '靠近跑车，或使用召车功能'
  Object.assign(this.P,this.park);this.drive=true;this.camY=this.P.angle;this.orbit=this.pitch=this.vy=this.jump=0
  }
  }
  enter(o){
- this.indoor={...room(o),o,x:0,z:-2.9,angle:0};this.orbit=this.pitch=this.vel=this.jump=this.vy=0
+ this.indoor={...(hall(o)||room(o)),o,x:0,z:-2.9,angle:0};this.orbit=this.pitch=this.vel=this.jump=this.vy=0
  this.indoor.s.add(this.player)
  }
  leave(){
  this.scene.add(this.player)
- const r=this.indoor;r.sign.material.map.dispose();r.sign.material.dispose()
- r.s.traverse(m=>{m.geometry?.dispose();if(m.material?.transparent)m.material.dispose()})
+ const r=this.indoor
+ r.s.traverse(m=>{
+ m.geometry?.dispose()
+ if(m.material?.userData.room||m===r.sign){
+ m.material.userData.retired=true;m.material.map?.dispose();m.material.dispose()
+ }else if(m.material?.transparent)m.material.dispose()
+ })
  this.indoor=null;this.orbit=0;this.camY=this.P.angle
  }
  steer(dx,dy){
- if(this.indoor)return
+ if(this.indoor){
+ const r=this.indoor
+ if(r.photos){r.tilt=clamp(r.tilt-dy*.005,-.33,1.41);r.yaw=clamp(r.yaw-dx*.005,-1.22,1.22)}
+ return
+ }
  if(this.drive)this.orbit-=dx*.005
  else this.camY-=dx*.005
- this.pitch=clamp(this.pitch+dy*.006,-.17,.8);this.looking=1.8;this.sweep=false
+ this.pitch=clamp(this.pitch+dy*.005,-1.12,.8);this.looking=1.8;this.sweep=false
  }
  step(dt){
  const P=this.P,k=this.keys,pressed=(a,b)=>k.has(a)||k.has(b)
- const vert=+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown'),side=+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft'),boost=pressed('ShiftLeft','ShiftRight'),brake=k.has('Space')
+ this.gasTime=k.has('KeyW')?(this.gasTime||0)+dt:0
+ let vert=clamp(+pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')+(this.walkInput||0),-1,1)
+ let side=clamp(+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')+(this.steerInput||0),-1,1)
+ const power=Math.min(1,Math.hypot(vert,side))
+ const boost=pressed('ShiftLeft','ShiftRight')||this.gasTime>1.7||(!this.drive&&Math.hypot(this.walkInput||0,this.steerInput||0)>.93)
+ const brake=k.has('Space')||this.stopExit
+ if(this.stopExit){side=vert=0;if(Math.abs(this.vel)<.35){this.vel=0;this.onExit?.();return}}
  this.time+=dt;this.looking-=dt;this.collision-=dt
  if(this.indoor){
- const r=this.indoor,X=r.x-side*dt*2.85,Z=r.z+vert*dt*2.85
+ const r=this.indoor
+ if(this.approach){
+ if(r.photos)r.tilt=r.yaw=0
+ if(Math.abs(r.x)>.07){side=Math.sign(r.x);vert=0}
+ else if(r.z<1.54){vert=1;side=0}
+ else this.approach=false
+ }
+ const X=r.x-side*dt*2.85,Z=r.z+vert*dt*2.85
  if(!(Math.abs(X)>1.9&&Math.abs(Z-.15)<1.72))r.x=clamp(X,-3.83,3.83)
  if(!(Math.abs(r.x)>1.9&&Math.abs(Z-.15)<1.72))r.z=clamp(Z,-4.1,2.24)
  if(vert||side){r.angle=Math.atan2(-side,vert);this.walk+=dt*9}
@@ -194,12 +242,13 @@ export class Game{
  else P.angle-=side*dt*clamp(this.vel/4,-1,1)*(brake?2.35:1.51-.015*speed)
  this.camY+=angleDiff(P.angle,this.camY)*(1-Math.exp(-dt*7.5))
  if(this.looking<=0||this.sweep&&vert)this.orbit*=Math.exp(-dt*(this.sweep&&!vert?1.8:4))
+ if(vert&&this.pitch<0){this.pitch*=Math.exp(-dt*5);if(this.sweep)this.looking=0}
  if(Math.abs(this.orbit)<.01)this.sweep=false
  dx=sin(P.angle)*this.vel*dt;dz=cos(P.angle)*this.vel*dt
  for(let wheel of this.car.userData.wheels)wheel.rotateY(dt*this.vel*2.8)
  for(let l of this.car.userData.lights)l.material.opacity=brake||vert<0?1:.48
  }else{
- let speed=boost?8:4.15
+ let speed=(boost?7.5:4.5)*power
  if(vert||side){
  const desired=this.camY+Math.atan2(-side,vert)
  P.angle+=angleDiff(desired,P.angle)*(1-Math.exp(-dt*17))
@@ -232,8 +281,15 @@ export class Game{
  if(room){
  this.player.position.set(room.x,.05,room.z);this.player.rotation.y=room.angle
  room.person1.rotation.y=pi+Math.sin(this.time*1.4)*.17
+ if(room.photos){
+ const angle=room.tilt-.14
+ c.position.set(room.x*.73,2.6,room.z-3.54)
+ c.lookAt(c.position.x+sin(room.yaw)*cos(angle),c.position.y+sin(angle),c.position.z+cos(room.yaw)*cos(angle))
+ fov=65
+ }else{
  c.position.set(room.x*.7,3.1,room.z-3.94);c.lookAt(room.x,1,room.z+1.7)
  fov=72
+ }
  }else{
  this.world.update(P.x,P.z)
  this.world.simulate(P,dt,this.time);if(!this.drive)this.world.lightsAt(this.park)
@@ -245,13 +301,15 @@ export class Game{
  const dirX=sin(a),dirZ=cos(a)
  for(let d=.75;d<back;d+=.45)if(this.city.building(P.x-dirX*d,P.z-dirZ*d,.15)){back=Math.max(.6,d-.45);break}
  let shake=Math.min(.05,Math.max(0,this.collision)*.108)
- c.position.set(P.x-dirX*back,height+this.pitch*back+shake*Math.sin(this.time*83)+this.jump*.53,P.z-dirZ*back)
+ c.position.set(P.x-dirX*back,height+Math.max(-.17,this.pitch)*back+shake*Math.sin(this.time*83)+this.jump*.53,P.z-dirZ*back)
  const ahead=this.drive?5.8:2.4
- c.lookAt(P.x+dirX*ahead,this.drive?1.19:1.29+this.jump*.5,P.z+dirZ*ahead)
+ const up=(back+ahead)*Math.max(0,-this.pitch-.08)
+ c.lookAt(P.x+dirX*ahead,(this.drive?1.19:1.29+this.jump*.5)+up,P.z+dirZ*ahead)
  fov=(this.drive?62+v*.33:61)+(innerWidth<innerHeight?11:0)
  this.world.sky.position.copy(c.position);this.world.terrain.position.set(Math.round(P.x/8)*8,-.04,Math.round(P.z/8)*8)
  }
  if(Math.abs(c.fov-fov)>.05){c.fov=fov;c.updateProjectionMatrix()}
- this.renderer.render(room?room.s:this.scene,c)
+ if(room)this.renderer.render(room.s,c)
+ else this.world.sun.render(this.renderer,c,P,this.time,this.world.detail)
  }
 }

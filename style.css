@@ -85,18 +85,3 @@ footer{font-size:10px;letter-spacing:1px;gap:8px;bottom:4vh}
 #speed{font-size:34px}
 }
 @media(max-height:500px){nav{gap:0}nav button,nav .hot{height:40px;font-size:15px}footer{font-size:9px}#mini{width:98px}#intro{width:38vw}#manual{gap:6px}#pins{max-height:42vh}#objective{top:12px;font-size:12px;line-height:1.25}#tools,#pause{top:12px}#speed{font-size:30px}}
-@media(pointer:coarse),(max-width:760px){
-#touch{display:block}
-#touch>div,#touch aside{position:absolute;bottom:24px;display:flex;gap:10px;left:4vw}
-#touch>div+div{left:auto;right:4vw}
-#touch aside{bottom:94px;left:auto;right:4vw}
-#touch button{width:58px;height:58px;border-radius:50%;border:1px solid #fff8;padding:0;background:#04132196}
-#touch button:active{background:var(--accent)}
-#touch aside button{width:48px;height:48px;font-size:12px;letter-spacing:0}
-#radar{bottom:100px;font-size:11px}#mini{width:100px}
-#speed{bottom:152px;font-size:27px}#speed small{font-size:10px}
-#hint{bottom:5px;background:none;font-size:11px;padding:0}
-#talk{bottom:40%;max-width:68vw;font-size:13px}
-.osm{font-size:8px}
-}
-@media(pointer:coarse) and (orientation:portrait){#talk{bottom:35%;max-width:90vw}#radar{bottom:110px}}
