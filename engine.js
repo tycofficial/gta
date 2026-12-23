@@ -82,8 +82,8 @@ function room(o){
  return {s,person1,sign}
 }
 export class Game{
- constructor(canvas){
- this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
+ constructor(canvas,renderer){
+ this.renderer=renderer||new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
  this.camera=new T.PerspectiveCamera(63,1,.21,3700)
  this.city=new City();this.world=new World(this.city);this.scene=this.world.scene
  this.car=car(undefined,true);this.player=person(0,true)

@@ -3,7 +3,7 @@ import {CitySound} from './sound.js?v=5'
 import {T} from './models.js?v=5'
 import {dist,places,clamp,hash} from './geo.js?v=5'
 import {Atlas,radar,meters} from './map.js?v=5'
-import {Game} from './engine.js?v=6'
+import {Game} from './engine.js?v=7'
 import {spawn,scenes,sayings,navigate} from './story.js?v=5'
 import {mobile,bindControls,touchPanel} from './touch.js?v=5'
 import {localStops} from './transit.js?v=5'
@@ -192,7 +192,7 @@ function hud(){
  if(g.coach&&g.drive&&!hint)hint='公交驾驶  ·  '+(g.bus.userData.line||'上海公交')
  text('hint',hint);radar(g,goal)
 }
-function resize(){game?.size();if(mode==='map')map.paint()}
+function resize(){if(mode!=='combat')game?.size();if(mode==='map')map.paint()}
 function frame(now){
  requestAnimationFrame(frame)
  if(mode!=='play')return
@@ -222,7 +222,7 @@ async function start(isStory){
  try{
  await new Promise(r=>setTimeout(r,40))
  if(!game){
- game=new Game($('view'));map=new Atlas(game,travel,()=>state('play'))
+ game=new Game($('view'),sharedRenderer);sharedRenderer=game.renderer;map=new Atlas(game,travel,()=>state('play'))
  const panorama=viewer(game,state)
  $('pano').onclick=()=>panorama(map.target)
  $('returnMap').addEventListener('click',()=>map.paint())
@@ -273,6 +273,7 @@ function lighting(){
 function cam(){game.camMode=(game.camMode+1)%3;game.orbit=game.pitch=0}
 function dialog(guide=false){
  state(guide?'guide':'pause')
+ show('strikeNow',!guide)
  text('heading',guide?'操作指南':'暂停')
  text('resume',guide?'返回':'继续游戏')
  show('manual',!mobile());show('tips',!mobile());show('handbook',guide&&mobile());show('attribution',guide)
@@ -283,7 +284,7 @@ function dialog(guide=false){
  show('choiceA',false);show('choiceB',false)
 }
 function choice(){
- state('choice');show('attribution',false)
+ state('choice');show('attribution',false);show('strikeNow',false)
  text('heading','把谁的声音留给上海？')
  for(let id of ['manual','tips','resume','toMap','reset','camera','exit','quality','jobs','lighting','paint'])show(id,false)
  show('choiceA',true);show('choiceB',true);show('handbook',false);show('touchMode',false);text('resume','暂不选择');show('resume',true)
@@ -312,6 +313,7 @@ $('inspect').onclick=()=>showPhoto(0)
 $('nextPhoto').onclick=()=>showPhoto(photoIndex+1)
 $('closePhoto').onclick=()=>state('play')
 function act(k){
+ if(k==='KeyB'&&['home','pause','play'].includes(mode)){launchStrike();return}
  if(k==='Escape'){
  if(mode==='gallery'){state('play');return}
  if(mode==='panorama'){$('returnMap').click();return}
@@ -350,7 +352,7 @@ $('quality').onclick=()=>{game.quality=(game.quality+1)%4;game.scale=1;game.size
 $('toMap').onclick=$('radar').onclick=openMap;$('retry').onclick=()=>location.reload()
 window.addEventListener('resize',resize)
 window.addEventListener('keydown',e=>{
- if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT')return
+ if(mode==='combat'||e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT')return
  if(mode==='play'&&/^(Space|Arrow)/.test(e.code))e.preventDefault()
  if(!e.repeat)act(e.code)
  if(mode==='play')game.keys.add(e.code)
@@ -359,4 +361,28 @@ window.addEventListener('keyup',e=>game?.keys.delete(e.code))
 window.addEventListener('blur',()=>game?.keys.clear())
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play')dialog()})
 const release=bindControls({get:()=>game,act,exit:closeRoom,engage:interact,active:()=>mode==='play',refresh:()=>dialog(mode==='guide')})
+let sharedRenderer,strike
+async function launchStrike(squad){
+ const returning=mode==='pause'||mode==='play'
+ if(returning)store()
+ state('loading');text('status','正在准备夜枭行动');show('retry',false)
+ try{
+  const {Operation}=await import('./strike/mode.js?v=1')
+  sharedRenderer??=new T.WebGLRenderer({canvas:$('view'),antialias:true,alpha:false,powerPreference:'high-performance'})
+  strike??=new Operation(sharedRenderer,audio,mobile)
+  state('combat')
+  strike.open({squad,returning,muted,leave:silent=>{
+   muted=silent;$('audio').classList.toggle('muted',muted)
+   if(game){
+    game.world.sun.lastShadow=game.world.sun.lastReflection=-1
+    game.size()
+   }
+   state(returning?'play':'home')
+   if(!returning)audio.mute(true)
+  }})
+ }catch(e){error(e)}
+}
+$('combat').onclick=$('strikeNow').onclick=()=>launchStrike()
 state('home');requestAnimationFrame(frame)
+const opening=new URLSearchParams(location.search).get('mode')
+if(['combat','squad','solo'].includes(opening))launchStrike(opening==='squad'?true:opening==='solo'?false:undefined)

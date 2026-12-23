@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="touch.css?v=5"><link rel="stylesheet" href="atlas.css?v=5">
 <link rel="modulepreload" href="three.js?v=5">
 <link rel="icon" href="mark.svg"><link rel="preload" href="cover.webp" as="image"><link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="strike/style.css?v=1">
+<link rel="stylesheet" href="strike/play.css?v=1">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -16,7 +18,8 @@
   <div id="intro">
     <h1><img src="title.svg" alt="沪上夜行 Shanghai Nightshift"></h1>
     <nav>
-      <button class="hot" id="story"><span id="startlabel">开始剧情</span><svg viewBox="0 0 32 24"><path d="M1 12h28M19 2l10 10-10 10"/></svg></button>
+      <button class="hot" id="combat"><span>枪战行动</span><svg viewBox="0 0 32 24"><path d="M1 12h28M19 2l10 10-10 10"/></svg></button>
+      <button id="story"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 9 5 3-5 3z"/></svg><span id="startlabel">开始剧情</span></button>
       <button id="free"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m17 7-3 7-7 3 3-7z"/></svg>自由探索</button>
       <button id="guide"><svg viewBox="0 0 24 24"><path d="M9 6h6c4-1 6 1 7 8s-3 6-6 2H8c-3 4-7 5-6-2S5 5 9 6zM5 11h6M8 8v6M16 12h1M18 10h1"/></svg>操作指南</button>
     </nav>
@@ -86,12 +89,14 @@
  <article>
  <h2 id="heading">操作指南</h2>
  <div id="handbook">
+ <p><b>枪战</b>主菜单选「枪战行动」。左手移动，右手拖动瞄准。开火键可按住并拖动。点弹药栏换枪，点「转向目标」寻找逃犯。小队夺点可点 A、B、C 集结或选择重生点。</p>
  <p><b>驾驶</b>左手拖动方向盘转向，右手按住油门。长按可冲刺，按住刹车可停车并倒车。点「下车」会自动停稳再下车。在公交站旁停下，点「驾驶公交」换到驾驶位。</p>
  <p><b>步行</b>推摇杆移动，推满奔跑。拖动空白处转身。靠近建筑点「进店」，再点「去柜台」和「交谈」。在有「实拍内景」按钮的大厅，可拖动视角抬头看，也可点按钮看原图。</p>
  <p><b>探索</b>点小地图，双指缩放，选点传送。离车较远可点「召车」。右上角暂停可换车漆、切换夜景或画质。</p>
  <p>地图里可搜索道路和楼名，点「地点」可看实拍全景。移动地图后点「附近实拍」，左右滑动查看各年代照片。剧情仅保存在本机。人物和室内场景为虚构。</p>
  </div>
  <div id="manual">
+ <div><kbd>B</kbd>枪战行动</div><div>左键开火 / 右键开镜</div>
  <div><kbd>W A S D</kbd>移动 / 驾驶</div><div><kbd>F</kbd>上车 / 下车</div>
  <div><kbd>Shift</kbd>跑步 / 加速</div><div><kbd>空格</kbd>手刹 / 跳跃</div>
  <div><kbd>E</kbd>进店 / 交谈 / 离开</div><div><kbd>R</kbd>回到公路并召车</div>
@@ -101,9 +106,9 @@
  </div>
  <p id="tips">拖动视角环顾四周，点击小地图可以选点旅行。靠近楼体后按 E 进入一楼，走到店主面前交谈。剧情进度仅保存在本机。建筑内部、人物与故事均为虚构。</p>
  <a id="attribution" href="credits.html" target="_blank" rel="noopener">实拍素材与地图来源 ↗</a>
- <div id="actions"><button class="hot" id="resume">返回</button><button id="touchMode">切换触控</button><button id="toMap">城市地图</button><button id="reset">召车</button><button id="camera">视角</button><button id="quality">画质 · 自动</button><button id="exit">主菜单</button></div>
+ <div id="actions"><button class="hot" id="resume">返回</button><button id="strikeNow">枪战行动</button><button id="touchMode">切换触控</button><button id="toMap">城市地图</button><button id="reset">召车</button><button id="camera">视角</button><button id="quality">画质 · 自动</button><button id="exit">主菜单</button></div>
  </article>
 </section>
 <div id="loading" hidden><div></div><strong id="status">正在驶入外滩</strong><button id="retry" hidden>返回首页</button></div>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body></html>
